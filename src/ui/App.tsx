@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { EquityCalculator } from "./calculators/EquityCalculator.js";
+import { TableScreen } from "./table/TableScreen.js";
 import { EvCalculator } from "./calculators/EvCalculator.js";
 import { HitCalculator } from "./calculators/HitCalculator.js";
 import { OutsCalculator } from "./calculators/OutsCalculator.js";
@@ -16,17 +17,19 @@ export const TOOLS = [
 ] as const;
 
 export type ToolId = (typeof TOOLS)[number]["id"];
+type ScreenId = ToolId | "table";
 
-function readTool(): ToolId {
+function readScreen(): ScreenId {
   const id = window.location.hash.replace(/^#/, "");
+  if (id === "table") return "table";
   return TOOLS.some((tool) => tool.id === id) ? (id as ToolId) : "equity";
 }
 
 export function App() {
-  const [tool, setTool] = useState<ToolId>(readTool);
+  const [tool, setTool] = useState<ScreenId>(readScreen);
 
   useEffect(() => {
-    const sync = () => setTool(readTool());
+    const sync = () => setTool(readScreen());
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
@@ -34,8 +37,11 @@ export function App() {
   return (
     <div className="app">
       <header className="top">
-        <p className="brand">Учебные калькуляторы</p>
-        <nav aria-label="Калькуляторы">
+        <p className="brand">{tool === "table" ? "Учебный стол" : "Учебные калькуляторы"}</p>
+        <nav aria-label="Разделы">
+          <a href="#table" aria-current={tool === "table" ? "page" : undefined} onClick={() => setTool("table")}>
+            Стол
+          </a>
           {TOOLS.map((item) => (
             <a
               key={item.id}
@@ -48,6 +54,7 @@ export function App() {
           ))}
         </nav>
       </header>
+      {tool === "table" ? <TableScreen /> : null}
       {tool === "equity" ? <EquityCalculator /> : null}
       {tool === "hit" ? <HitCalculator /> : null}
       {tool === "odds" ? <PotCalculator /> : null}
@@ -55,7 +62,11 @@ export function App() {
       {tool === "ev" ? <EvCalculator /> : null}
       {tool === "range" ? <RangeAnalyzer /> : null}
       <footer>
-        <p>Экраны считают без игрового стола. Боты и тренер к ним не подключены.</p>
+        <p>
+          {tool === "table"
+            ? "За столом одна раздача. Калькуляторы считаются отдельно и не смотрят карты стола."
+            : "Экраны считают без игрового стола. Боты и тренер к ним не подключены."}
+        </p>
       </footer>
     </div>
   );

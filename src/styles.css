@@ -256,6 +256,61 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 footer { margin-top: 1.2rem; }
 
+.felt-rim {
+  background: #1a120c;
+  border-radius: 1.6rem;
+  padding: 0.75rem;
+  margin: 0.8rem 0;
+}
+.felt {
+  background: #1f6b45;
+  color: #f7fff9;
+  border-radius: 8rem;
+  min-height: 24rem;
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+.seat { display: flex; flex-direction: column; gap: 0.35rem; }
+.seat-hero { align-items: flex-start; }
+.seat-name { margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; }
+.seat-chips { margin: 0; }
+.hole { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.card-face, .card-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.7rem;
+  height: 3.7rem;
+  border-radius: 0.4rem;
+  border: 2px solid #f7fff9;
+  font-weight: 700;
+}
+.card-face { background: #fffdf8; }
+.card-back {
+  background: repeating-linear-gradient(45deg, #1d3f73, #1d3f73 5px, #2a5696 5px, #2a5696 10px);
+}
+.hand-name { font-size: 0.9rem; }
+.board-row { text-align: center; }
+.board-row p { margin: 0 0 0.4rem; }
+.board { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.35rem; min-height: 3.7rem; }
+.lag { font-weight: 650; }
+.seat-switch, .speed { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; }
+.speed { border: 0; margin: 0.8rem 0; padding: 0; }
+.speed legend { margin-bottom: 0.35rem; }
+.sizing, .size-form { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.8rem; }
+.size-readout { margin: 0; }
+.table-screen .row-actions { margin-top: 0.8rem; }
+.table-screen button[aria-pressed="true"] { outline: 2px solid #1a120c; }
+
+@media (max-width: 700px) {
+  .felt { border-radius: 1.4rem; }
+  .table-screen .row-actions button,
+  .sizing button { width: 100%; }
+}
+
 @media (min-width: 900px) {
   .tool-grid { grid-template-columns: minmax(0, 1.15fr) minmax(18rem, 0.85fr); align-items: start; }
   .slots { grid-template-columns: 1fr 1fr; }

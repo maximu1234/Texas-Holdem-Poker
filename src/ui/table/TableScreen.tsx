@@ -68,7 +68,7 @@ function SeatBlock({ seat, place }: { seat: SeatPicture; place: "hero" | "oppone
     seat.isBigBlind ? "большой блайнд" : null,
     seat.acting ? "ход" : null,
     seat.folded ? "фолд" : null,
-    seat.allIn ? "олл-ин" : null,
+    seat.stack === 0 ? "олл-ин" : null,
   ].filter((mark): mark is string => mark !== null);
   return (
     <section className={`seat seat-${place}`} aria-label={place === "hero" ? "Герой" : "Соперник"}>

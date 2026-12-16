@@ -1256,6 +1256,106 @@ footer { margin-top: 1.2rem; }
   }
 }
 
+/* Тренер: панель рядом со столом, не на сукне */
+.pt-stage-with-trainer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  align-items: stretch;
+}
+.pt-stage-with-trainer > .pt-table-wrap {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.trainer-panel {
+  flex: 0 1 17rem;
+  min-width: min(100%, 14rem);
+  max-width: 22rem;
+  align-self: stretch;
+  border: 1px solid color-mix(in srgb, canvastext 18%, transparent);
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, canvas 92%, canvastext 8%);
+  padding: 0.65rem 0.75rem;
+  max-height: min(32rem, 70vh);
+  overflow: auto;
+}
+.trainer-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.trainer-panel-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.trainer-panel-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.trainer-panel-toggles {
+  display: flex;
+  gap: 0.35rem;
+}
+.trainer-icon-btn {
+  font-size: 0.82rem;
+  padding: 0.2rem 0.45rem;
+}
+.trainer-panel-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.trainer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.8rem;
+  min-width: 0;
+  flex: 1 1 6rem;
+}
+.trainer-field select {
+  font: inherit;
+  max-width: 100%;
+}
+.trainer-panel-body {
+  margin-top: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+.trainer-status {
+  margin: 0;
+  opacity: 0.9;
+}
+.trainer-facts,
+.trainer-alts {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.trainer-recommendation {
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, canvastext 8%, transparent);
+}
+.trainer-enable-chip {
+  font-size: 0.85rem;
+  padding: 0.25rem 0.55rem;
+}
+
+@media (max-width: 767px) {
+  .trainer-panel {
+    flex: 1 1 100%;
+    max-width: none;
+    max-height: none;
+  }
+}
+
 /* Personal Poker Academy hub */
 .academy-hub {
   max-width: 52rem;

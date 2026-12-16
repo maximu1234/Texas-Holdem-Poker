@@ -264,11 +264,16 @@ describe("A6–A10", () => {
         reliabilityBand: "high",
         provenanceLane: "solver",
         datasetVersions: [],
-        studyNodeId: "foundations-outs",
+        studyNodeId: "foundations-pot-odds",
       },
     ];
-    expect(buildNextStudyPlan(withLeak).items.some((item) => item.nodeId === "foundations-outs")).toBe(
+    expect(buildNextStudyPlan(withLeak).items.some((item) => item.nodeId === "foundations-pot-odds")).toBe(
       true,
+    );
+    const outsLeak = emptyPlayerModel();
+    outsLeak.leaks = [{ ...withLeak.leaks[0]!, id: "outs", studyNodeId: "foundations-outs" }];
+    expect(buildNextStudyPlan(outsLeak).items.some((item) => item.nodeId === "foundations-outs")).toBe(
+      false,
     );
   });
 

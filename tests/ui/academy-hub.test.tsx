@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AcademyHubScreen } from "../../src/ui/academy/AcademyHubScreen.js";
+import { nodeKnowledge } from "../../src/academy/node-knowledge.js";
 import { setAcademyAdapterForTests } from "../../src/academy/table-bridge.js";
 import { MemoryStorageAdapter } from "../../src/persist/memory.js";
 import { potOdds } from "../../src/math/odds.js";
@@ -49,5 +50,31 @@ describe("AcademyHubScreen drills / diagnostic", () => {
     fireEvent.click(screen.getByRole("button", { name: "Посчитать ICM" }));
     expect((await screen.findByTestId("icm-result")).textContent).toMatch(/malmuth-harville-exact/);
     expect(screen.getByTestId("icm-result").textContent).toMatch(/85\.00/);
+  });
+
+  it("показывает объяснение узла и не закрывает его сборкой диапазона", async () => {
+    render(<AcademyHubScreen />);
+    await waitFor(() => screen.getByRole("button", { name: "Собрать диапазон" }));
+    const outs = document.querySelector('[data-node="foundations-outs"] button');
+    expect(outs).toBeTruthy();
+    fireEvent.click(outs!);
+    expect(screen.getByTestId("node-knowledge").textContent).toBe(
+      nodeKnowledge("foundations-outs"),
+    );
+    expect(screen.getByTestId("node-knowledge").textContent).toMatch(/не ставит application/);
+
+    fireEvent.click(screen.getByLabelText("Класс AA"));
+    fireEvent.click(screen.getByLabelText("Класс 72o"));
+    fireEvent.click(screen.getByRole("button", { name: "Собрать диапазон" }));
+    expect((await screen.findByTestId("range-feedback")).textContent).toMatch(
+      /Recognition и application не поставлены/,
+    );
+    expect(document.querySelector('[data-node="cash6-preflop-bb-option"]')?.getAttribute("data-mastered")).toBe(
+      "no",
+    );
+
+    fireEvent.click(screen.getByLabelText("Класс 72o"));
+    fireEvent.click(screen.getByRole("button", { name: "Собрать диапазон" }));
+    expect(screen.getByTestId("range-feedback").textContent).toMatch(/не совпал/);
   });
 });

@@ -67,10 +67,10 @@ describe("A2–A5 integrated learning loop", () => {
 
     const model = ensurePlayerModel(await adapter.getPlayerModel());
     expect(Object.keys(model.axes).length).toBeGreaterThan(0);
-    // Table/decision path stamps application only — not both layers.
-    const layers = model.evidenceByNode["cash6-preflop-unopened"]?.layers ?? [];
-    expect(layers).toContain("application");
-    expect(layers).not.toContain("recognition");
+    expect(model.appliedEvidenceIds?.some((id) => id.startsWith("decision:"))).toBe(true);
+    expect(model.evidenceByNode["cash6-preflop-unopened"]?.layers ?? []).not.toContain(
+      "application",
+    );
 
     const review = buildReviewReport({ advice, record: record! });
     expect(review.honestyRu).not.toMatch(/\bGTO\b/i);
@@ -79,6 +79,10 @@ describe("A2–A5 integrated learning loop", () => {
       { nodeId: "foundations-pot-odds", correct: true, layer: "knowledge" },
       { nodeId: "cash6-preflop-unopened", correct: true, layer: "application" },
     ]);
+    expect(afterDiag.evidenceByNode["foundations-pot-odds"]).toBeUndefined();
+    expect(afterDiag.evidenceByNode["cash6-preflop-unopened"]?.layers ?? []).not.toContain(
+      "recognition",
+    );
     const withSrs = upsertSrs(
       afterDiag,
       createSrsItem({

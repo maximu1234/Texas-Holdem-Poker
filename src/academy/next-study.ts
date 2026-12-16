@@ -1,5 +1,6 @@
 import type { NextStudyPlan, PlayerModel } from "../persist/types.js";
 import { availableNodes, CURRICULUM_V1, getNode, isMastered } from "./curriculum.js";
+import { masteryBlockReason } from "./node-practice.js";
 import { dueSrsItems } from "./srs.js";
 
 /**
@@ -18,6 +19,8 @@ export function buildNextStudyPlan(
   const push = (nodeId: string, reason: string) => {
     if (seen.has(nodeId) || isMastered(model, nodeId)) return;
     if (!getNode(nodeId)) return;
+    // A node with no honest application check stays in Curriculum, not in the automatic queue.
+    if (masteryBlockReason(nodeId)) return;
     seen.add(nodeId);
     items.push({ nodeId, reason });
   };
@@ -61,7 +64,7 @@ export function buildNextStudyPlan(
   }
 
   if (items.length === 0) {
-    const fallback = CURRICULUM_V1.find((n) => !isMastered(model, n.id));
+    const fallback = CURRICULUM_V1.find((n) => !isMastered(model, n.id) && !masteryBlockReason(n.id));
     if (fallback) push(fallback.id, "fallback next node");
   }
 

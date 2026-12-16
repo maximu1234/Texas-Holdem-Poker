@@ -13,7 +13,12 @@ import {
 } from "./model.js";
 import { chipBounds, isLegalSize, PRESET_PERCENTS, quotePreset, type SizeLimits } from "./presets.js";
 import { ANIMATION_MS, HeadsUpTable, type AnimationSpeed } from "./session.js";
-import { recordTableHeroDecision } from "../../academy/table-bridge.js";
+import {
+  ACADEMY_DECISION_NOT_SAVED_RU,
+  recordTableHeroDecision,
+} from "../../academy/table-bridge.js";
+import { TrainerEnableChip, TrainerPanel } from "./TrainerPanel.js";
+import { TrainerPort } from "./trainer-port.js";
 
 const STREET_LABEL: Record<TableStreet, string> = {
   preflop: "Префлоп",
@@ -271,12 +276,30 @@ export function TableScreen({ random }: { random?: RandomSource }) {
   const tableRef = useRef<HeadsUpTable | null>(null);
   if (tableRef.current === null) tableRef.current = new HeadsUpTable(random);
   const table = tableRef.current;
+  const trainerRef = useRef<TrainerPort | null>(null);
+  if (trainerRef.current === null) trainerRef.current = new TrainerPort();
+  const trainer = trainerRef.current;
   const [speed, setSpeed] = useState<AnimationSpeed>("normal");
   const [paused, setPaused] = useState(false);
   const [tick, setTick] = useState(0);
+  const [trainerTick, setTrainerTick] = useState(0);
+  const [academyNote, setAcademyNote] = useState<string | null>(null);
   void tick;
+  void trainerTick;
   const snap = table.snapshot();
   const limits = snap.engine.actor === snap.viewedSeat ? limitsOf(snap.engine) : null;
+  const trainerObs = table.observationForTrainer();
+  const trainerView = trainer.build({
+    observation: trainerObs,
+    isHeroToAct: snap.engine.phase === "betting" && snap.engine.actor === snap.viewedSeat,
+    handKey: table.handKey(),
+    logLength: trainerObs.actions.length,
+  });
+  const trainerSettings = trainer.settings();
+
+  function bumpTrainer() {
+    setTrainerTick((value) => value + 1);
+  }
 
   function heroAct(
     action: import("../../strategy/types.js").HeroActionTaken,
@@ -284,6 +307,7 @@ export function TableScreen({ random }: { random?: RandomSource }) {
   ) {
     const obs = table.observationForTrainer();
     const handKey = table.handKey();
+    trainer.captureHeroDecisionPoint(obs, handKey);
     void recordTableHeroDecision(
       {
         observation: obs,
@@ -292,9 +316,16 @@ export function TableScreen({ random }: { random?: RandomSource }) {
         seatCount: 2,
       },
       { format: "hu-cash" },
-    ).catch(() => {});
+    )
+      .then((result) => {
+        if (result.recorded) setAcademyNote(null);
+      })
+      .catch(() => {
+        setAcademyNote(ACADEMY_DECISION_NOT_SAVED_RU);
+      });
     run();
     refresh(true);
+    bumpTrainer();
   }
 
   useEffect(() => {
@@ -367,15 +398,17 @@ export function TableScreen({ random }: { random?: RandomSource }) {
               onClick={() => {
                 table.viewSeat(seat);
                 refresh(false);
+                bumpTrainer();
               }}
             >
               {seatName(seat)}
             </button>
           ))}
         </div>
+        {!trainerSettings.enabled ? <TrainerEnableChip onEnable={() => { trainer.setEnabled(true); bumpTrainer(); }} /> : null}
       </div>
 
-      <div className="pt-stage">
+      <div className="pt-stage pt-stage-with-trainer">
         <div className="pt-table-wrap">
           <div className="pt-rail">
             <div className="pt-felt" data-testid="hu-felt">
@@ -416,6 +449,26 @@ export function TableScreen({ random }: { random?: RandomSource }) {
             </div>
           </div>
         </div>
+        <TrainerPanel
+          view={trainerView}
+          settings={trainerSettings}
+          onEnabled={(enabled) => {
+            trainer.setEnabled(enabled);
+            bumpTrainer();
+          }}
+          onCollapsed={(collapsed) => {
+            trainer.setCollapsed(collapsed);
+            bumpTrainer();
+          }}
+          onMode={(mode) => {
+            trainer.setMode(mode);
+            bumpTrainer();
+          }}
+          onLevel={(level) => {
+            trainer.setLevel(level);
+            bumpTrainer();
+          }}
+        />
       </div>
 
       {snap.result ? (
@@ -437,6 +490,11 @@ export function TableScreen({ random }: { random?: RandomSource }) {
         </section>
       ) : null}
 
+      {academyNote ? (
+        <p className="hint" role="status" data-testid="academy-save-note">
+          {academyNote}
+        </p>
+      ) : null}
       <div className="pt-controls">
         {snap.engine.phase === "betting" && !actorTurn ? (
           <p className="hint pt-wait">

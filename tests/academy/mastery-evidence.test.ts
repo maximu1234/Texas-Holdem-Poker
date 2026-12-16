@@ -74,7 +74,7 @@ describe("A1/A2 mastery evidence independence", () => {
     expect(isMastered(model, "cash6-preflop-unopened")).toBe(false);
   });
 
-  it("one successful table decision adds application only, not recognition", () => {
+  it("one successful table decision keeps evidence and does not grant application", () => {
     const record = baseRecord({
       id: "ok-1",
       grading: {
@@ -88,9 +88,9 @@ describe("A1/A2 mastery evidence independence", () => {
       },
     });
     const model = applyDecisionToPlayerModel(emptyPlayerModel(), record);
-    const layers = model.evidenceByNode["cash6-preflop-unopened"]?.layers ?? [];
-    expect(layers).toContain("application");
-    expect(layers).not.toContain("recognition");
+    expect(model.appliedEvidenceIds).toContain("decision:ok-1:application");
+    expect(model.axes["6max-cash|preflop|UTG|unopened|application"]?.n).toBe(1);
+    expect(model.evidenceByNode["cash6-preflop-unopened"]).toBeUndefined();
     expect(isMastered(model, "cash6-preflop-unopened")).toBe(false);
   });
 

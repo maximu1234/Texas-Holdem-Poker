@@ -101,6 +101,15 @@ export function checkMixAwareness(
   return got.length === exp.length && got.every((v, i) => v === exp[i]);
 }
 
+/**
+ * Layer this drill is allowed to record.
+ * Math drills test knowledge. Mix drills test recognition.
+ * None of them test application, so none of them can close isMastered alone.
+ */
+export function evidenceLayerForDrill(kind: Drill["kind"]): "knowledge" | "recognition" {
+  return kind === "mixed-frequency-awareness" ? "recognition" : "knowledge";
+}
+
 /** Fold EV is always 0 — used to prove drill↔math parity. */
 export function foldEvParity(): number {
   return foldEv().ev;

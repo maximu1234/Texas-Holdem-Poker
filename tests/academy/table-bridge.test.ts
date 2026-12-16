@@ -11,6 +11,7 @@ import {
 import { buildNextStudyPlan } from "../../src/academy/next-study.js";
 import { ensurePlayerModel } from "../../src/academy/player-model.js";
 import { MemoryStorageAdapter } from "../../src/persist/memory.js";
+import type { DecisionRecord } from "../../src/strategy/types.js";
 import { buildEducational6maxPreflopDataset } from "../../src/strategy/datasets/educational-6max-preflop.js";
 import { StrategyStore } from "../../src/strategy/store.js";
 import { buildDecisionSnapshot } from "../../src/strategy/snapshot.js";
@@ -43,7 +44,10 @@ describe("Trainer → Academy table bridge", () => {
     expect(decisions).toHaveLength(1);
     expect(decisions[0]!.source).toBe("table");
     const model = ensurePlayerModel(await adapter.getPlayerModel());
-    expect(model.evidenceByNode["cash6-preflop-unopened"]?.layers).toContain("application");
+    expect(model.appliedEvidenceIds?.some((id) => id.startsWith("decision:"))).toBe(true);
+    expect(model.evidenceByNode["cash6-preflop-unopened"]?.layers ?? []).not.toContain(
+      "application",
+    );
     const plan = buildNextStudyPlan(model);
     expect(plan.items.length).toBeGreaterThan(0);
   });
@@ -108,4 +112,35 @@ describe("Trainer → Academy table bridge", () => {
     expect(JSON.stringify(record)).not.toMatch(/showdown-view/);
     expect(JSON.stringify(record)).not.toMatch(/"seed"/);
   });
+
+  it("a failed save does not block a later write and does not duplicate the record", async () => {
+    const store = new StrategyStore();
+    store.publish(buildEducational6maxPreflopDataset());
+    const adapter = new FlakyStorage();
+    const input = {
+      observation: unopenedUtgAa(),
+      heroAction: heroActionFromUi("fold"),
+      handKey: "save-fail-1",
+      seatCount: 2,
+    };
+    const bridge = { format: "hu-cash" as const, store, adapter };
+    await expect(recordTableHeroDecision(input, bridge)).rejects.toThrow(/localStorage/);
+    expect(await adapter.listDecisions()).toHaveLength(0);
+
+    adapter.fail = false;
+    const saved = await recordTableHeroDecision(input, bridge);
+    expect(saved.recorded).toBe(true);
+    const again = await recordTableHeroDecision(input, bridge);
+    expect(again.recorded).toBe(false);
+    expect(again.reason).toBe("duplicate");
+    expect(await adapter.listDecisions()).toHaveLength(1);
+  });
 });
+
+class FlakyStorage extends MemoryStorageAdapter {
+  fail = true;
+  override async appendDecision(record: DecisionRecord): Promise<void> {
+    if (this.fail) throw new Error("localStorage quota");
+    return super.appendDecision(record);
+  }
+}

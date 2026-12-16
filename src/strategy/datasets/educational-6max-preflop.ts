@@ -5,8 +5,8 @@
  */
 import { syncContentHash } from "../hash.js";
 import { mix, validateAndBuildDataset, type ImportNodeInput } from "../import.js";
+import { nodeKey, type PublishedDataset } from "../store.js";
 import type { DatasetManifest, PreflopLine, SpotKey, StrategyProvenance } from "../types.js";
-import type { PublishedDataset } from "../store.js";
 
 const DATASET_ID = "edu-6max-cash-preflop-100bb";
 const DATASET_VERSION = "1.0.0";
@@ -164,6 +164,7 @@ export function buildEducational6maxPreflopDataset(): PublishedDataset {
       "Partial hand coverage — missing hands miss",
       "No EV tables",
       "Limped and 4bet-plus lines not covered",
+      "Declared abstraction: a live 6max-cash chip-ev preflop spot at exact 100bb matches edu:line:position under both hu-min and mw-hero-vs-active-min. Bet sizes are not remapped. Other formats, stacks, objectives, lines, and hands miss.",
     ],
     coverage: {
       stacksBbNominal: 100,
@@ -178,7 +179,34 @@ export function buildEducational6maxPreflopDataset(): PublishedDataset {
   if (!result.ok) {
     throw new Error(`Educational dataset failed validation: ${result.errors.join("; ")}`);
   }
-  return result.dataset;
+  return indexLiveStackMethod(result.dataset);
+}
+
+/**
+ * The chart node is stored as edu:line:position at 100bb.
+ * Live 6-max classification uses hu-min when two players remain and
+ * mw-hero-vs-active-min otherwise. Both fingerprints point at the same mix.
+ * No second hand, frequency, or size tag is created.
+ */
+function indexLiveStackMethod(dataset: PublishedDataset): PublishedDataset {
+  for (const node of [...dataset.nodes.values()]) {
+    if (node.spot.street !== "preflop" || typeof node.spot.line !== "string") continue;
+    if (node.spot.format !== "6max-cash" || node.spot.objective !== "chip-ev") continue;
+    if (node.spot.effectiveStackBb !== 100) continue;
+    if (node.spot.actionHistoryKey !== `edu:${node.spot.line}:${node.spot.heroPosition}`) continue;
+    const other =
+      node.spot.effectiveStackMethod === "mw-hero-vs-active-min"
+        ? "hu-min"
+        : node.spot.effectiveStackMethod === "hu-min"
+          ? "mw-hero-vs-active-min"
+          : null;
+    if (!other) continue;
+    const aliasSpot: SpotKey = { ...node.spot, effectiveStackMethod: other };
+    const key = nodeKey(aliasSpot, node.handKey);
+    if (dataset.nodes.has(key)) continue;
+    dataset.nodes.set(key, { ...node, spot: aliasSpot });
+  }
+  return dataset;
 }
 
 export const EDUCATIONAL_6MAX_PREFLOP_ID = DATASET_ID;

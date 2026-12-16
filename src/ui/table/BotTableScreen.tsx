@@ -25,7 +25,12 @@ import {
   tableSoundsMuted,
   unlockTableSounds,
 } from "./table-sounds.js";
-import { recordTableHeroDecision } from "../../academy/table-bridge.js";
+import {
+  ACADEMY_DECISION_NOT_SAVED_RU,
+  recordTableHeroDecision,
+} from "../../academy/table-bridge.js";
+import { TrainerEnableChip, TrainerPanel } from "./TrainerPanel.js";
+import { TrainerPort } from "./trainer-port.js";
 
 /** Пауза перед ходом бота на экране — чтобы было видно, кто ходит. */
 const BOT_THINK_MS = 1500;
@@ -300,9 +305,19 @@ export function BotTableScreen() {
   const [botArchetypes, setBotArchetypes] = useState<ArchetypeId[]>(() => defaultBotArchetypes(5));
   const [session, setSession] = useState<BotSession | null>(null);
   const [tick, setTick] = useState(0);
+  const [trainerTick, setTrainerTick] = useState(0);
+  const [academyNote, setAcademyNote] = useState<string | null>(null);
   const [soundMuted, setSoundMuted] = useState(() => tableSoundsMuted());
   const [potFly, setPotFly] = useState<{ dealSerial: number; chips: PotFlyChip[] } | null>(null);
   const prevSnapRef = useRef<BotSessionSnapshot | null>(null);
+  const trainerRef = useRef<TrainerPort | null>(null);
+  if (trainerRef.current === null) trainerRef.current = new TrainerPort();
+  const trainer = trainerRef.current;
+  void trainerTick;
+
+  function bumpTrainer() {
+    setTrainerTick((value) => value + 1);
+  }
 
   useEffect(() => {
     return () => {
@@ -350,6 +365,7 @@ export function BotTableScreen() {
     session?.dispose();
     prevSnapRef.current = null;
     setPotFly(null);
+    trainer.resetHand();
     // Игра: crypto на каждую сдачу + отдельный crypto для решений ботов. Сиды — только в тестах.
     const createDeckRandom = createCryptoDeckFactory();
     const onUpdate = () => setTick((value) => value + 1);
@@ -375,6 +391,7 @@ export function BotTableScreen() {
       );
     }
     setTick((value) => value + 1);
+    bumpTrainer();
   }
 
   function heroAct(
@@ -384,6 +401,7 @@ export function BotTableScreen() {
     if (!session || !snap) return;
     const handKey = session.handKey();
     const obs = session.observationForTrainer();
+    trainer.captureHeroDecisionPoint(obs, handKey);
     const seatCount = snap.seats.length;
     // Academy accepts only a real pre-action observation. A missing one is skipped;
     // the engine action below still runs, and a rejected write does not block it.
@@ -398,14 +416,29 @@ export function BotTableScreen() {
         {
           format: seatCount <= 2 ? "hu-cash" : seatCount <= 6 ? "6max-cash" : "9max-cash",
         },
-      ).catch(() => {});
+      )
+        .then((result) => {
+          if (result.recorded) setAcademyNote(null);
+        })
+        .catch(() => {
+          setAcademyNote(ACADEMY_DECISION_NOT_SAVED_RU);
+        });
     }
     run();
     refresh();
+    bumpTrainer();
   }
 
   const locked = setupLocked(snap);
   const limits = snap ? limitsFromSnap(snap) : null;
+  const trainerObs = session?.observationForTrainer() ?? null;
+  const trainerView = trainer.build({
+    observation: trainerObs,
+    isHeroToAct: Boolean(snap?.isHeroToAct),
+    handKey: session ? session.handKey() : "none",
+    logLength: snap?.logLength ?? 0,
+  });
+  const trainerSettings = trainer.settings();
   const around = snap ? seatsClockwiseFromHero(snap) : [];
   const anchors = around.length >= 2 ? seatAnchors(around.length) : [];
   const actingSeat = snap?.seats.find((seat) => seat.acting) ?? null;
@@ -582,16 +615,26 @@ export function BotTableScreen() {
                 className="pt-next-deal"
                 onClick={() => {
                   unlockTableSounds();
+                  trainer.resetHand();
                   session?.nextHand();
                   refresh();
+                  bumpTrainer();
                 }}
               >
                 Следующая раздача
               </button>
             ) : null}
+            {!trainerSettings.enabled ? (
+              <TrainerEnableChip
+                onEnable={() => {
+                  trainer.setEnabled(true);
+                  bumpTrainer();
+                }}
+              />
+            ) : null}
           </div>
 
-          <div className="pt-stage">
+          <div className="pt-stage pt-stage-with-trainer">
             <div className="pt-table-wrap">
               <div className="pt-rail">
                 <div className="pt-felt" data-testid="bot-felt">
@@ -659,6 +702,26 @@ export function BotTableScreen() {
                 </div>
               </div>
             </div>
+            <TrainerPanel
+              view={trainerView}
+              settings={trainerSettings}
+              onEnabled={(enabled) => {
+                trainer.setEnabled(enabled);
+                bumpTrainer();
+              }}
+              onCollapsed={(collapsed) => {
+                trainer.setCollapsed(collapsed);
+                bumpTrainer();
+              }}
+              onMode={(nextMode) => {
+                trainer.setMode(nextMode);
+                bumpTrainer();
+              }}
+              onLevel={(level) => {
+                trainer.setLevel(level);
+                bumpTrainer();
+              }}
+            />
           </div>
 
           {snap.pots.length > 0 ? (
@@ -695,6 +758,11 @@ export function BotTableScreen() {
             </section>
           ) : null}
 
+          {academyNote ? (
+            <p className="hint" role="status" data-testid="academy-save-note">
+              {academyNote}
+            </p>
+          ) : null}
           <div className="pt-controls">
             {snap.isHeroToAct ? (
               <div className="pt-action-bar">

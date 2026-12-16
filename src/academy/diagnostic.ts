@@ -1,6 +1,6 @@
 import type { PlayerModel } from "../persist/types.js";
 import { CURRICULUM_V1, isMastered } from "./curriculum.js";
-import { applyLayerEvidence, ensurePlayerModel } from "./player-model.js";
+import { ensurePlayerModel } from "./player-model.js";
 
 export interface DiagnosticAnswer {
   nodeId: string;
@@ -29,8 +29,10 @@ export interface DiagnosticOptions {
 }
 
 /**
- * Initial diagnostic → track placement.
+ * Initial diagnostic → track placement and study gaps.
  * Empty answers → no model mutation and no durable diagnostic write.
+ * Self-report never writes knowledge, recognition, or application.
+ * Recognition comes from a scored check. Application comes from a graded decision.
  */
 export function runDiagnostic(
   model: PlayerModel,
@@ -52,17 +54,7 @@ export function runDiagnostic(
   for (const a of answers) {
     if (a.correct) strengths.push(a.nodeId);
     else gaps.push(a.nodeId);
-
-    if (mode === "live") {
-      const evidenceId = a.evidenceId ?? `${runId}:${a.nodeId}:${a.layer}`;
-      next = applyLayerEvidence(next, {
-        evidenceId,
-        nodeId: a.nodeId,
-        layer: a.layer,
-        success: a.correct,
-        at: now.toISOString(),
-      });
-    }
+    // layer is recorded only as the question's intended check, never as evidence.
   }
 
   const cashStrength = strengths.some((id) => id.startsWith("cash6-"));
@@ -85,8 +77,8 @@ export function runDiagnostic(
       mode === "demo"
         ? "Демо-диагностика (не записана в профиль)."
         : cashStrength
-          ? "Диагностика: сильные ответы в cash preflop — старт с cash-6max с закрытием пробелов."
-          : "Диагностика: нужны основы — старт с foundations, затем cash preflop.",
+          ? "Диагностика: сильные самооценки в cash preflop — старт с cash-6max. Recognition и application не записаны."
+          : "Диагностика: нужны основы — старт с foundations. Самооценка не записывает слои навыка.",
     placementTrackId,
     gapNodeIds,
     strengthNodeIds: [...new Set(strengths)],

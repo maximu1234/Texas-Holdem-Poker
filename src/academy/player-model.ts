@@ -16,9 +16,10 @@ export type EvidenceKindLayer = Extract<
 
 /**
  * Apply one graded table/review decision to the Player Model.
- * Table decisions contribute at most the **application** layer, and only on
- * successful baseline grades (optimal / mixed-ok). Never stamps recognition.
- * Idempotent on DecisionRecord.id.
+ * Keeps the decision evidence id and the axis. Does not grant a curriculum
+ * layer: application is committed only when that node's practice coverage is
+ * complete. Idempotent on DecisionRecord.id. Already stored layers are left
+ * as they are; this function does not migrate or clear them.
  */
 export function applyDecisionToPlayerModel(
   model: PlayerModel,
@@ -31,12 +32,14 @@ export function applyDecisionToPlayerModel(
     success: isSuccessfulGrade(record),
     at: record.at,
     axisHint: axisIdFromRecord(record),
+    grantLayer: false,
   });
 }
 
 /**
- * Record a single skill-layer evidence event (drills, diagnostic items, etc.).
+ * Record a single skill-layer evidence event (practice coverage, retention).
  * One evidenceId is applied at most once. Success=false never adds a mastery layer.
+ * grantLayer=false still stores the evidence id and updates the axis.
  */
 export function applyLayerEvidence(
   model: PlayerModel,
@@ -47,6 +50,8 @@ export function applyLayerEvidence(
     success: boolean;
     at?: string;
     axisHint?: string;
+    /** When false, the curriculum layer is not added. Default true. */
+    grantLayer?: boolean;
   },
 ): PlayerModel {
   const next = structuredClone(model);
@@ -87,11 +92,27 @@ export function applyLayerEvidence(
   };
   next.axes[axisId] = updated;
 
+  if (input.grantLayer === false) return next;
+
   const ev = next.evidenceByNode[input.nodeId] ?? { layers: [], updatedAt: at };
   const layers = new Set(ev.layers);
   layers.add(input.layer);
   next.evidenceByNode[input.nodeId] = { layers: [...layers], updatedAt: at };
 
+  return next;
+}
+
+/**
+ * Remember that a specific check was passed.
+ * Does not add a mastery layer. The layer is committed only when every
+ * required check for that layer is present.
+ */
+export function recordCheckpoint(model: PlayerModel, evidenceId: string): PlayerModel {
+  const next = structuredClone(ensurePlayerModel(model));
+  ensureEvidenceIds(next);
+  if (!next.appliedEvidenceIds!.includes(evidenceId)) {
+    next.appliedEvidenceIds!.push(evidenceId);
+  }
   return next;
 }
 
@@ -127,6 +148,7 @@ export function curriculumNodeHint(record: DecisionRecord): string {
 export function ensurePlayerModel(model: PlayerModel | null): PlayerModel {
   const m = model ?? emptyPlayerModel();
   ensureEvidenceIds(m);
+  if (!m.masteredNodeIds) m.masteredNodeIds = [];
   if (!m.misconceptions) m.misconceptions = [];
   if (!m.sessionNotes) m.sessionNotes = [];
   return m;

@@ -4,6 +4,7 @@
  */
 import type { PlayerObservation } from "../observation/types.js";
 import type { StorageAdapter } from "../persist/adapter.js";
+import { archiveHand } from "../persist/archive.js";
 import { LocalStorageAdapter } from "../persist/local.js";
 import {
   buildEducational6maxPreflopDataset,
@@ -36,6 +37,10 @@ export interface RecordTableDecisionInput {
 }
 
 let sharedAdapter: StorageAdapter | null = null;
+
+/** Shown once when a table decision cannot be stored. The hand itself still plays. */
+export const ACADEMY_DECISION_NOT_SAVED_RU =
+  "Решение не сохранено в Academy. Раздача продолжается.";
 
 export function getAcademyAdapter(): StorageAdapter {
   if (!sharedAdapter) sharedAdapter = new LocalStorageAdapter();
@@ -91,6 +96,7 @@ export async function recordTableHeroDecision(
   };
 
   const decisionKey = `${input.handKey}:${obs.frame}:${input.heroAction.type}:${input.heroAction.toChips ?? "x"}:${obs.actions.length}`;
+  const handArchiveId = await rememberDecisionFrame(adapter, input.handKey, format, obs);
 
   const payload: ProcessDecisionInput = {
     observation: obs,
@@ -101,6 +107,7 @@ export async function recordTableHeroDecision(
     source: "table",
     decideFirst: bridge.decideFirst !== false,
     decisionKey,
+    handArchiveId,
   };
 
   const result = await processDecision(payload);
@@ -108,6 +115,34 @@ export async function recordTableHeroDecision(
     return { recorded: false, reason: "duplicate" };
   }
   return { recorded: true, recordId: result.record.id };
+}
+
+/**
+ * Persist the decision-time observation only.
+ * Later streets and showdown are not available here and are not stored.
+ */
+async function rememberDecisionFrame(
+  adapter: NonNullable<TableBridgeConfig["adapter"]>,
+  handKey: string,
+  format: GameFormat,
+  observation: PlayerObservation,
+): Promise<string> {
+  const existing = await adapter.getArchive(handKey);
+  if (!existing) {
+    await archiveHand(adapter, {
+      id: handKey,
+      format,
+      frames: [observation],
+    });
+    return handKey;
+  }
+  if (!existing.frames.some((frame) => frame.frame === observation.frame)) {
+    const copy = JSON.parse(JSON.stringify(observation)) as PlayerObservation;
+    existing.frames.push({ frame: observation.frame, observation: copy });
+    existing.frames.sort((a, b) => a.frame - b.frame);
+    await adapter.saveArchive(existing);
+  }
+  return existing.id;
 }
 
 /** Map UI simple actions to HeroActionTaken (chips unit). */

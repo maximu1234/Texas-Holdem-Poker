@@ -100,8 +100,7 @@ export const CURRICULUM_V1: CurriculumNode[] = [
 const REQUIRED_LAYERS: SkillLayer[] = ["recognition", "application"];
 
 export function isMastered(model: PlayerModel, nodeId: string): boolean {
-  if (model.masteredNodeIds.includes(nodeId)) return true;
-  const ev = model.evidenceByNode[nodeId];
+  const ev = model.evidenceByNode?.[nodeId];
   if (!ev) return false;
   return REQUIRED_LAYERS.every((l) => ev.layers.includes(l));
 }
@@ -116,9 +115,14 @@ export function availableNodes(model: PlayerModel): CurriculumNode[] {
   );
 }
 
+/**
+ * Keeps a historical node id. Does not grant mastery: isMastered still
+ * requires the recognition and application layers.
+ */
 export function markMastered(model: PlayerModel, nodeId: string): PlayerModel {
-  if (model.masteredNodeIds.includes(nodeId)) return model;
   const next = structuredClone(model);
+  if (!next.masteredNodeIds) next.masteredNodeIds = [];
+  if (next.masteredNodeIds.includes(nodeId)) return next;
   next.masteredNodeIds.push(nodeId);
   return next;
 }

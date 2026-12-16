@@ -25,21 +25,22 @@ describe("diagnostic live vs demo", () => {
     expect(isMastered(model, "foundations-pot-odds")).toBe(false);
   });
 
-  it("live answers update profile; repeat evidence id is idempotent", () => {
+  it("live self-report records gaps and does not write skill layers", () => {
     const base = emptyPlayerModel();
     const answers = [
-      {
-        nodeId: "foundations-pot-odds",
-        correct: true,
-        layer: "knowledge" as const,
-        evidenceId: "live-1:foundations-pot-odds:knowledge",
-      },
+      { nodeId: "foundations-pot-odds", correct: false, layer: "knowledge" as const },
+      { nodeId: "cash6-preflop-unopened", correct: true, layer: "recognition" as const },
+      { nodeId: "cash6-preflop-facing-open", correct: true, layer: "application" as const },
     ];
     const first = runDiagnostic(base, answers, { mode: "live", runId: "live-1" });
     expect(first.result?.mode).toBe("live");
-    expect(first.model.diagnostic).toBeDefined();
-    const n1 = first.model.appliedEvidenceIds?.length ?? 0;
+    expect(first.model.diagnostic?.gapNodeIds).toContain("foundations-pot-odds");
+    expect(first.model.evidenceByNode["foundations-pot-odds"]).toBeUndefined();
+    expect(first.model.evidenceByNode["cash6-preflop-unopened"]).toBeUndefined();
+    expect(first.model.evidenceByNode["cash6-preflop-facing-open"]).toBeUndefined();
+    expect(isMastered(first.model, "cash6-preflop-unopened")).toBe(false);
+    expect(isMastered(first.model, "cash6-preflop-facing-open")).toBe(false);
     const second = runDiagnostic(first.model, answers, { mode: "live", runId: "live-1" });
-    expect(second.model.appliedEvidenceIds?.length).toBe(n1);
+    expect(second.model.appliedEvidenceIds ?? []).toHaveLength(0);
   });
 });

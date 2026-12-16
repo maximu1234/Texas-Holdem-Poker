@@ -3,8 +3,8 @@ import {
   EDUCATIONAL_6MAX_PREFLOP_ID,
 } from "../strategy/datasets/educational-6max-preflop.js";
 import { StrategyStore, globalStrategyStore } from "../strategy/store.js";
-import { LocalStorageAdapter } from "../persist/local.js";
 import type { StorageAdapter } from "../persist/adapter.js";
+import { getAcademyAdapter } from "./table-bridge.js";
 
 export interface AcademyRuntime {
   store: StrategyStore;
@@ -21,7 +21,7 @@ export function bootstrapAcademy(options?: {
   if (!store.get(EDUCATIONAL_6MAX_PREFLOP_ID)) {
     store.publish(buildEducational6maxPreflopDataset());
   }
-  const adapter = options?.adapter ?? new LocalStorageAdapter();
+  const adapter = options?.adapter ?? getAcademyAdapter();
   return {
     store,
     adapter,

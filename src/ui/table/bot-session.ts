@@ -120,6 +120,8 @@ export interface BotSessionSnapshot {
   pots: StablePot[];
   legalActions: ObservedLegalAction[];
   canNextDeal: boolean;
+  /** Big blind in chips. Display only; the hand already used this size. */
+  bigBlind: number;
 }
 
 type KeyMemory = {
@@ -499,6 +501,7 @@ export class BotSession {
       })),
       legalActions: legal,
       canNextDeal: this.#status === "between",
+      bigBlind: this.#bigBlind,
     };
   }
 
@@ -550,6 +553,7 @@ export class BotSession {
       })),
       legalActions: [],
       canNextDeal: this.#status === "between",
+      bigBlind: this.#bigBlind,
     };
   }
 

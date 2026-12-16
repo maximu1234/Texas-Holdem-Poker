@@ -218,7 +218,9 @@ export function EquityCalculator() {
               />
             </label>
           </div>
-          {problem ? <p className="error">{problem}</p> : <p className="hint">{describeTable(heroKind, heroRange, opponents, groups, countPlayers(heroKind, heroRange, opponents, groups), seed)}</p>}
+          <p className="hint">
+            {problem ?? describeTable(heroKind, heroRange, opponents, groups, countPlayers(heroKind, heroRange, opponents, groups), seed)}
+          </p>
           <div className="row-actions">
             <button type="button" onClick={() => void calculate()} disabled={problem !== null || job.loading}>
               Посчитать эквити

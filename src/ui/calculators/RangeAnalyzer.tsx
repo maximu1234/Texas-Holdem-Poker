@@ -66,7 +66,7 @@ export function RangeAnalyzer() {
               job.reset();
             }}
           />
-          {problem ? <p className="error">{problem}</p> : null}
+          {problem ? <p className="hint">{problem}</p> : null}
           <div className="range-layout">
             <RangeGrid
               title="Диапазон героя"

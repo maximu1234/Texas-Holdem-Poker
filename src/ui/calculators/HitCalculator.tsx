@@ -67,7 +67,7 @@ export function HitCalculator() {
               ))}
             </select>
           </label>
-          {problem ? <p className="error">{problem}</p> : null}
+          {problem ? <p className="hint">{problem}</p> : null}
           <button type="button" onClick={calculate} disabled={problem !== null}>
             Посчитать шанс
           </button>

@@ -46,9 +46,10 @@ describe("экран стола с ботами", () => {
   it("стартует пресет и показывает героя снизу", async () => {
     const user = userEvent.setup();
     render(<BotTableScreen />);
+    expect(screen.getByTestId("bot-table-scale").textContent).toContain("100 бб");
     await user.click(screen.getByRole("button", { name: "Начать" }));
     expect(screen.getByTestId("bot-sync")).toBeTruthy();
-    expect(screen.getByLabelText("Герой")).toBeTruthy();
+    expect(screen.getByLabelText("Герой").textContent).toMatch(/бб/);
     expect(screen.getByLabelText("Соперники")).toBeTruthy();
   });
 

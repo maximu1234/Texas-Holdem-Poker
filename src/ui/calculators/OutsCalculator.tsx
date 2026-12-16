@@ -64,7 +64,7 @@ export function OutsCalculator() {
               ))}
             </select>
           </label>
-          {problem ? <p className="error">{problem}</p> : null}
+          {problem ? <p className="hint">{problem}</p> : null}
           <button type="button" onClick={calculate} disabled={problem !== null}>
             Показать аутсы
           </button>

@@ -66,11 +66,15 @@ function facing3betBtn(): PlayerObservation {
     toCall: 14,
     activeCount: 2,
     holeCards: base.holeCards,
-    seats: base.seats.map((seat) =>
-      seat.seat === 0 || seat.seat === 1
-        ? { ...seat, folded: false }
-        : { ...seat, folded: true },
-    ),
+    seats: base.seats.map((seat) => {
+      const streetBet = seat.seat === 0 ? 6 : seat.seat === 1 ? 18 : seat.streetBet;
+      return {
+        ...seat,
+        folded: seat.seat !== 0 && seat.seat !== 1,
+        streetBet,
+        stack: 200 - streetBet,
+      };
+    }),
     actions: [
       {
         seat: 0,
@@ -135,6 +139,42 @@ describe("учебный контур чарта", () => {
     if (unopened.kind === "hit") {
       expect(unopened.node.spot.actionHistoryKey).toBe("edu:unopened:UTG");
     }
+  });
+
+  it("считает 100bb по фишкам в раздаче, а другой бай-ин оставляет промахом", () => {
+    const chart = store();
+    const open = facingOpenRealBb();
+    const posted = {
+      ...open,
+      seats: open.seats.map((seat) => {
+        const streetBet = seat.seat === 3 ? 6 : seat.streetBet;
+        return { ...seat, streetBet, stack: 200 - streetBet };
+      }),
+    };
+    const bb = posted.seats.find((seat) => seat.isBigBlind);
+    expect(bb?.stack).toBe(198);
+    const spot = classifySpotKey(posted, CONFIG_6MAX);
+    expect(spot.effectiveStackBb).toBe(100);
+    expect(spot.line).toBe("facing-open");
+    const hit = chart.getBaseline(spot, "AKs");
+    expect(hit.kind).toBe("hit");
+    if (hit.kind === "hit") expect(hit.node.spot.actionHistoryKey).toBe("edu:facing-open:BB");
+
+    const short = {
+      ...unopenedUtgAa(),
+      seats: unopenedUtgAa().seats.map((seat) => ({ ...seat, stack: 100 - seat.streetBet })),
+    };
+    const shortSpot = classifySpotKey(short, CONFIG_6MAX);
+    expect(shortSpot.effectiveStackBb).toBe(50);
+    expect(chart.getBaseline(shortSpot, "AA").kind).toBe("miss");
+
+    const deep = {
+      ...unopenedUtgAa(),
+      seats: unopenedUtgAa().seats.map((seat) => ({ ...seat, stack: 224 - seat.streetBet })),
+    };
+    const deepSpot = classifySpotKey(deep, CONFIG_6MAX);
+    expect(deepSpot.effectiveStackBb).toBe(112);
+    expect(chart.getBaseline(deepSpot, "AA").kind).toBe("miss");
   });
 
   it("возвращает промах для HU, другого формата, стека, цели, линии, руки и постфлопа", () => {

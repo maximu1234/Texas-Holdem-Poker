@@ -177,31 +177,41 @@ export function serializeActionHistory(view: PlayerObservation): string {
     .join("|");
 }
 
+/**
+ * Preflop depth is the chips still in the hand: the remaining stack plus the
+ * current street bet. A 100bb buy-in therefore stays 100bb after blinds and
+ * raises. Postflop depth stays the chips behind, because earlier streets have
+ * already left the stack.
+ */
 function stacksBb(view: PlayerObservation): number[] {
+  return view.seats.map((seat) => seatDepthBb(view, seat));
+}
+
+function seatDepthBb(view: PlayerObservation, seat: { stack: number; streetBet: number }): number {
   const bb = view.bigBlind > 0 ? view.bigBlind : 1;
-  return view.seats.map((s) => s.stack / bb);
+  const chips = view.street === "preflop" ? seat.stack + seat.streetBet : seat.stack;
+  return chips / bb;
 }
 
 function effectiveStack(
   view: PlayerObservation,
   format: SpotKey["format"],
 ): Pick<SpotKey, "effectiveStackBb" | "effectiveStackMethod"> {
-  const stacks = stacksBb(view);
-  const hero = stacks[view.seat];
+  const heroSeat = view.seats.find((s) => s.seat === view.seat);
+  const hero = heroSeat ? seatDepthBb(view, heroSeat) : undefined;
   if (hero == null || !Number.isFinite(hero)) {
     return { effectiveStackBb: null, effectiveStackMethod: "unknown" };
   }
   if (format === "hu-cash" || view.activeCount === 2) {
     const other = view.seats.find((s) => !s.folded && s.seat !== view.seat);
     if (!other) return { effectiveStackBb: hero, effectiveStackMethod: "hu-min" };
-    const vill = other.stack / (view.bigBlind || 1);
-    return { effectiveStackBb: Math.min(hero, vill), effectiveStackMethod: "hu-min" };
+    return { effectiveStackBb: Math.min(hero, seatDepthBb(view, other)), effectiveStackMethod: "hu-min" };
   }
   const actives = view.seats.filter((s) => !s.folded && s.seat !== view.seat);
   if (actives.length === 0) {
     return { effectiveStackBb: hero, effectiveStackMethod: "mw-hero-vs-active-min" };
   }
-  const minVill = Math.min(...actives.map((s) => s.stack / (view.bigBlind || 1)));
+  const minVill = Math.min(...actives.map((s) => seatDepthBb(view, s)));
   return {
     effectiveStackBb: Math.min(hero, minVill),
     effectiveStackMethod: "mw-hero-vs-active-min",

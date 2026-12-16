@@ -10,6 +10,9 @@ import {
   buildManualSeats,
   defaultBotArchetypes,
   DIFFICULTY_LABEL_RU,
+  BOT_BIG_BLIND,
+  BOT_SMALL_BLIND,
+  BOT_STACK,
   presetById,
   TABLE_PRESETS,
   type ArchetypeId,
@@ -98,6 +101,13 @@ function ChipPile({ amount }: { amount: number }) {
   );
 }
 
+function formatBb(chips: number, bigBlind: number): string | null {
+  if (!Number.isInteger(bigBlind) || bigBlind < 1 || !Number.isFinite(chips)) return null;
+  const rounded = Math.round((chips / bigBlind) * 10) / 10;
+  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace(".", ",");
+  return `${text} бб`;
+}
+
 function seatDisplayName(seat: BotSeatView): string {
   if (seat.role === "hero") return "Герой";
   if (seat.archetypeLabel) return seat.archetypeLabel;
@@ -126,10 +136,12 @@ function limitsFromSnap(snap: BotSessionSnapshot): SizeLimits | null {
 function Sizing({
   limits,
   visiblePot,
+  bigBlind,
   onSend,
 }: {
   limits: SizeLimits;
   visiblePot: number;
+  bigBlind: number;
   onSend: (to: number) => void;
 }) {
   const bounds = chipBounds(limits);
@@ -141,8 +153,9 @@ function Sizing({
   return (
     <div className="sizing pt-sizing">
       <label className="pt-size-to">
-        До
-        <input value={raw} onChange={(event) => setRaw(event.target.value)} inputMode="numeric" />
+        {limits.kind === "bet" ? "Бет до" : "Рейз до"}
+        <input value={raw} onChange={(event) => setRaw(event.target.value)} inputMode="numeric" aria-label="Сумма рейза" />
+        {legal && formatBb(to, bigBlind) ? <span className="hint">{formatBb(to, bigBlind)}</span> : null}
       </label>
       <input
         className="pt-size-range"
@@ -165,7 +178,7 @@ function Sizing({
           Олл-ин
         </button>
         <button type="button" disabled={!legal} onClick={() => onSend(to)}>
-          Ставка
+          {limits.kind === "bet" ? "Бет" : "Рейз"} {legal ? to : ""}
         </button>
       </div>
     </div>
@@ -199,12 +212,14 @@ function TableSeat({
   top,
   isHero,
   isWinner,
+  bigBlind,
 }: {
   seat: BotSeatView;
   left: number;
   top: number;
   isHero: boolean;
   isWinner: boolean;
+  bigBlind: number;
 }) {
   const zone = seatZone(left, top);
   const classes = [
@@ -242,7 +257,10 @@ function TableSeat({
           </div>
           <div className="pt-info">
             <span className="pt-seat-name">{seatDisplayName(seat)}</span>
-            <span className="pt-seat-stack">{seat.stack}</span>
+            <span className="pt-seat-stack">
+              {seat.stack}
+              {formatBb(seat.stack, bigBlind) ? <span className="pt-seat-bb">{formatBb(seat.stack, bigBlind)}</span> : null}
+            </span>
           </div>
           <div className="pt-pucks" aria-hidden="true">
             {seat.isButton ? <span className="pt-puck pt-btn">D</span> : null}
@@ -480,10 +498,13 @@ export function BotTableScreen() {
         <h1>Стол с ботами</h1>
         <p>Несколько раздач, архетипы и одна сложность. Ручной стол остаётся по ссылке «Стол».</p>
         <button type="button" className="pt-mute" onClick={toggleMute} aria-pressed={soundMuted}>
-          {soundMuted ? "Звук выкл." : "Звук вкл."}
+          {soundMuted ? "Звук: выключен" : "Звук: включён"}
         </button>
       </header>
       <div className="bot-setup">
+        <p className="hint" data-testid="bot-table-scale">
+          {mode === "preset" ? presetById(presetId).seats.length : seatCount} мест · блайнды {BOT_SMALL_BLIND}/{BOT_BIG_BLIND} · старт {BOT_STACK / BOT_BIG_BLIND} бб
+        </p>
         <fieldset className="bot-mode" disabled={locked}>
           <legend>Состав</legend>
           <label>
@@ -650,6 +671,7 @@ export function BotTableScreen() {
                       {!showWin ? (
                         <p className="pt-pot-label">
                           Банк {snap.visiblePot}
+                          {formatBb(snap.visiblePot, snap.bigBlind) ? ` · ${formatBb(snap.visiblePot, snap.bigBlind)}` : ""}
                           {snap.pot > 0 && snap.pot !== snap.visiblePot ? ` · собрано ${snap.pot}` : ""}
                         </p>
                       ) : null}
@@ -695,6 +717,7 @@ export function BotTableScreen() {
                           isWinner={showWin && winnerIds.has(seat.id)}
                           left={anchor.left}
                           top={anchor.top}
+                          bigBlind={snap.bigBlind}
                         />
                       );
                     })}
@@ -821,6 +844,7 @@ export function BotTableScreen() {
                         }
                       >
                         Колл {action.amount}
+                        {formatBb(action.amount, snap.bigBlind) ? ` · ${formatBb(action.amount, snap.bigBlind)}` : ""}
                       </button>
                     ) : null,
                   )}
@@ -830,6 +854,7 @@ export function BotTableScreen() {
                     key={`${snap.dealSerial}:${snap.logLength}`}
                     limits={limits}
                     visiblePot={snap.visiblePot}
+                    bigBlind={snap.bigBlind}
                     onSend={(to) =>
                       heroAct(
                         {

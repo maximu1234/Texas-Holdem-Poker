@@ -30,6 +30,7 @@ function baseSnap(over: Partial<BotSessionSnapshot> = {}): BotSessionSnapshot {
     pots: [],
     legalActions: [],
     canNextDeal: false,
+    bigBlind: 2,
     ...over,
   };
 }

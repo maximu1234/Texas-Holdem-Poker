@@ -445,6 +445,10 @@ footer { margin-top: 1.2rem; }
   min-width: 0;
   max-width: 100%;
 }
+.bot-setup .hint {
+  flex: 1 1 100%;
+  margin: 0;
+}
 .bot-setup label {
   display: flex;
   flex-direction: column;
@@ -704,6 +708,14 @@ footer { margin-top: 1.2rem; }
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
   line-height: 1.15;
+}
+.bot-table .pt-seat-bb {
+  display: block;
+  margin-top: 0.05rem;
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.1;
+  color: #d7e0da;
 }
 
 .bot-table .pt-folded {

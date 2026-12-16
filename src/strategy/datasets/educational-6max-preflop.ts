@@ -164,7 +164,7 @@ export function buildEducational6maxPreflopDataset(): PublishedDataset {
       "Partial hand coverage — missing hands miss",
       "No EV tables",
       "Limped and 4bet-plus lines not covered",
-      "Declared abstraction: a live 6max-cash chip-ev preflop spot at exact 100bb matches edu:line:position under both hu-min and mw-hero-vs-active-min. Bet sizes are not remapped. Other formats, stacks, objectives, lines, and hands miss.",
+      "Declared abstraction: a live 6max-cash chip-ev preflop spot matches edu:line:position at 100bb when the chips still in the hand (remaining stack plus the current street bet) are 100bb, under both hu-min and mw-hero-vs-active-min. Bet sizes are not remapped. Other formats, stacks, objectives, lines, and hands miss.",
     ],
     coverage: {
       stacksBbNominal: 100,

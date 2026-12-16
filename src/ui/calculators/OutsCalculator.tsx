@@ -1,6 +1,7 @@
 import { useState } from "react";
-import type { Rank, Suit } from "../../domain/card.js";
+import { parseCards, type Rank, type Suit } from "../../domain/card.js";
 import type { HandCategory } from "../../domain/hand.js";
+import { hashParam, hashScreen } from "../calc/drill-link.js";
 import { CardPicker } from "../cards/CardPicker.js";
 import { emptyGroups, selectionError, type CardGroups, type SlotSpec } from "../cards/selection.js";
 import { runOuts, TARGETS, type OutsView } from "../calc/views.js";
@@ -12,8 +13,26 @@ const SLOTS: readonly SlotSpec[] = [
   { id: "board", title: "Борд", hint: "3 карты на флопе или 4 на тёрне", min: 3, max: 4, counts: [3, 4] },
 ];
 
+function seededOuts(): CardGroups {
+  const empty = emptyGroups(SLOTS);
+  if (hashScreen() !== "outs") return empty;
+  try {
+    const hole = hashParam("hole");
+    const board = hashParam("board");
+    return {
+      ...empty,
+      hero: hole ? parseCards(hole) : [],
+      board: board ? parseCards(board) : [],
+    };
+  } catch {
+    return empty;
+  }
+}
+
 export function OutsCalculator() {
-  const [groups, setGroups] = useState<CardGroups>(() => emptyGroups(SLOTS));
+  const seeded = seededOuts();
+  const [groups, setGroups] = useState<CardGroups>(seeded);
+  const fromDrill = (seeded.hero?.length ?? 0) > 0;
   const [target, setTarget] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<OutsView | null>(null);
@@ -64,6 +83,9 @@ export function OutsCalculator() {
               ))}
             </select>
           </label>
+          {fromDrill ? (
+            <p className="hint">Пример из упражнения Academy. Карты можно убрать или заменить. Категорию выберите сами.</p>
+          ) : null}
           {problem ? <p className="hint">{problem}</p> : null}
           <button type="button" onClick={calculate} disabled={problem !== null}>
             Показать аутсы

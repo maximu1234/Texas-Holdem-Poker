@@ -1394,6 +1394,36 @@ footer { margin-top: 1.2rem; }
   opacity: 0.85;
   line-height: 1.4;
 }
-.academy-hub button {
+.academy-hub button,
+.academy-hub a {
   justify-self: start;
+}
+.frame-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.frame-switch button[data-graded="yes"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.frame-switch button[aria-current="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.archive-frame {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
+.archive-stacks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  padding-left: 1.1rem;
+}
+@media (max-width: 720px) {
+  .academy-hub { padding: 0.75rem 0.5rem 1.5rem; }
+  .archive-stacks { grid-template-columns: 1fr; }
+  .frame-switch button { min-height: 2.4rem; }
 }

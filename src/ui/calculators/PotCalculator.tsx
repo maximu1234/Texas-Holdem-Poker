@@ -1,14 +1,21 @@
 import { useState } from "react";
+import { hashParam, hashScreen } from "../calc/drill-link.js";
 import { runPot, type PotView } from "../calc/views.js";
 import { formatChips, formatMethod, formatRatio, formatShare } from "../format.js";
 import { Facts, Pending, ToolScreen } from "../ToolScreen.js";
 
+function seededPot(): { pot: string; call: string } {
+  if (hashScreen() !== "odds") return { pot: "", call: "" };
+  return { pot: hashParam("pot"), call: hashParam("call") };
+}
+
 export function PotCalculator() {
+  const seed = seededPot();
   const [mode, setMode] = useState<"after" | "before">("after");
-  const [potAfter, setPotAfter] = useState("");
+  const [potAfter, setPotAfter] = useState(seed.pot);
   const [potBefore, setPotBefore] = useState("");
   const [bet, setBet] = useState("");
-  const [toCall, setToCall] = useState("");
+  const [toCall, setToCall] = useState(seed.call);
   const [equity, setEquity] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PotView | null>(null);

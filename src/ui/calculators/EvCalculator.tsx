@@ -1,14 +1,25 @@
 import { useState } from "react";
 import type { OutcomeEvResult } from "../../math/odds.js";
+import { hashParam, hashScreen } from "../calc/drill-link.js";
 import { runEv, type EvPreset } from "../calc/views.js";
 import { formatChips, formatShare } from "../format.js";
 import { Facts, Pending, ToolScreen } from "../ToolScreen.js";
 
 const EMPTY = { pot: "", toCall: "", equity: "", fold: "", loss: "", potWon: "" };
 
+function seededEv(): typeof EMPTY {
+  if (hashScreen() !== "ev") return EMPTY;
+  return {
+    ...EMPTY,
+    pot: hashParam("pot"),
+    toCall: hashParam("call"),
+    equity: hashParam("equity"),
+  };
+}
+
 export function EvCalculator() {
   const [preset, setPreset] = useState<EvPreset>("call");
-  const [fields, setFields] = useState(EMPTY);
+  const [fields, setFields] = useState(seededEv);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<OutcomeEvResult | null>(null);
 

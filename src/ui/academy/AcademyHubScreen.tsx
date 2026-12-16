@@ -18,7 +18,9 @@ import { buildNextStudyPlan } from "../../academy/next-study.js";
 import { CURRICULUM_V1, getNode, isMastered } from "../../academy/curriculum.js";
 import { createSrsItem, dueSrsItems, reviewSrsItem, upsertSrs } from "../../academy/srs.js";
 import { ensurePlayerModel, recordCheckpoint } from "../../academy/player-model.js";
+import { buildHandReplay, type HandReplay } from "../../academy/archive-replay.js";
 import { openStoredReview } from "../../academy/review-open.js";
+import { buildStudyPath } from "../../academy/study-path.js";
 import { nodeKnowledge } from "../../academy/node-knowledge.js";
 import {
   gradePractice,
@@ -35,6 +37,7 @@ import {
   type RangeConstructionTask,
 } from "../../academy/range-construction.js";
 import { parseCards } from "../../domain/card.js";
+import { drillCalculatorHash } from "../calc/drill-link.js";
 import {
   addSessionNote,
   noteMisconception,
@@ -80,6 +83,9 @@ export function AcademyHubScreen() {
   const [callAttempted, setCallAttempted] = useState(false);
   const [selectedStudy, setSelectedStudy] = useState<string | null>(null);
   const [reviewLines, setReviewLines] = useState<string[] | null>(null);
+  const [replay, setReplay] = useState<HandReplay | null>(null);
+  const [viewFrame, setViewFrame] = useState<number | null>(null);
+  const [gradedFrame, setGradedFrame] = useState<number | null>(null);
   const [srsNode, setSrsNode] = useState<string | null>(null);
   const [srsMsg, setSrsMsg] = useState<string | null>(null);
   const [practiceMsg, setPracticeMsg] = useState<string | null>(null);
@@ -132,6 +138,10 @@ export function AcademyHubScreen() {
   }, [runtime]);
 
   const plan = useMemo(() => buildNextStudyPlan(model), [model]);
+  const path = useMemo(
+    () => buildStudyPath({ model, plan, store: runtime.store, records }),
+    [model, plan, runtime.store, records],
+  );
   const due = useMemo(() => dueSrsItems(model), [model]);
   const evidenceIds = model.appliedEvidenceIds ?? [];
   const selectedLayers = selectedStudy
@@ -325,11 +335,31 @@ export function AcademyHubScreen() {
   async function openReview(record: DecisionRecord) {
     const snapshot = await runtime.adapter.getSnapshot(record.snapshotRef);
     if (!snapshot) {
+      setReplay(null);
+      setViewFrame(null);
+      setGradedFrame(null);
       setReviewLines(["Снимок решения не найден."]);
       return;
     }
+    const archive = await runtime.adapter.getArchive(snapshot.handArchiveId);
+    const nextReplay = buildHandReplay({ snapshot, archive });
+    setReplay(nextReplay);
+    setViewFrame(nextReplay.gradedFrame);
+    setGradedFrame(nextReplay.gradedFrame);
     setReviewLines(openStoredReview({ record, snapshot, store: runtime.store }).lines);
   }
+
+  useEffect(() => {
+    if (records.length === 0) {
+      setReplay(null);
+      setReviewLines(null);
+      setViewFrame(null);
+      setGradedFrame(null);
+      return;
+    }
+    const latest = records.reduce((best, item) => (item.at >= best.at ? item : best));
+    void openReview(latest);
+  }, [records, runtime]);
 
   async function submitPractice(task: PracticeTask, answer: string) {
     const ok = gradePractice(task, answer);
@@ -461,6 +491,61 @@ export function AcademyHubScreen() {
       <h1>Personal Poker Academy</h1>
       <p className="academy-hub__status">{status}</p>
 
+      <section className="academy-hub__section" data-testid="study-path">
+        <h2>Учебный путь</h2>
+        <p className="academy-hub__note">
+          Закрыто по записанным слоям: {path.masteredCount}. Отметки ниже повторяют evidence профиля.
+        </p>
+        {path.current ? (
+          <>
+            <p data-testid="path-task">
+              Сейчас: {path.current.titleRu}
+            </p>
+            <p data-testid="path-reason">Почему в плане: {path.current.reason}</p>
+            <p data-testid="path-exercise">Упражнение: {path.current.exerciseRu}</p>
+            <p data-testid="path-chart">{path.current.chartRu}</p>
+            <button type="button" onClick={() => setSelectedStudy(path.current?.nodeId ?? null)}>
+              Перейти к упражнению
+            </button>
+          </>
+        ) : (
+          <p data-testid="path-task">Автоматический план пуст.</p>
+        )}
+        <h3>Почему узлы остаются открытыми</h3>
+        {path.openNodes.length === 0 ? <p>Незакрытых узлов нет.</p> : null}
+        <ul>
+          {path.openNodes.map((node) => (
+            <li key={node.nodeId} data-testid={`path-open-${node.nodeId}`}>
+              <strong>{node.titleRu}.</strong> {node.reason}
+            </li>
+          ))}
+        </ul>
+        <h3>Последнее решение за столом</h3>
+        {path.latestDecision ? (
+          <p data-testid="path-decision">
+            {path.latestDecision.action} · {path.latestDecision.grade}
+          </p>
+        ) : (
+          <p data-testid="path-no-decision">Сохранённых решений за столом нет.</p>
+        )}
+        <ArchiveFrames
+          replay={replay}
+          viewFrame={viewFrame}
+          gradedFrame={gradedFrame}
+          onView={setViewFrame}
+        />
+        {reviewLines ? (
+          <article data-testid="review-report">
+            <p className="academy-hub__note">
+              Оценка взята только из снимка кадра {gradedFrame ?? "—"}. Просмотр другого кадра её не меняет.
+            </p>
+            {reviewLines.map((line, index) => (
+              <p key={`${index}-${line}`}>{line}</p>
+            ))}
+          </article>
+        ) : null}
+      </section>
+
       <section className="academy-hub__section">
         <h2>Диагностика</h2>
         <label>
@@ -553,6 +638,7 @@ export function AcademyHubScreen() {
         <button type="button" disabled={potAttempted} onClick={() => void submitPotOdds()}>
           Проверить
         </button>
+        <a href={drillCalculatorHash("odds")}>Калькулятор пот-оддсов с этим примером</a>
         {potFeedback ? (
           <p data-testid="pot-feedback">{potFeedback.ok ? "OK: " : "Fail: "}{potFeedback.detail}</p>
         ) : null}
@@ -658,6 +744,7 @@ export function AcademyHubScreen() {
         >
           Проверить аутсы
         </button>
+        <a href={drillCalculatorHash("outs")}>Калькулятор аутсов с этим примером</a>
         {outsFeedback ? (
           <p data-testid="outs-feedback">{outsFeedback.ok ? "OK: " : "Fail: "}{outsFeedback.detail}</p>
         ) : null}
@@ -690,6 +777,10 @@ export function AcademyHubScreen() {
         >
           Проверить EV колла
         </button>
+        <a href={drillCalculatorHash("ev")}>Калькулятор EV с этим примером</a>
+        <p className="academy-hub__note">
+          В упражнении эквити 0.4. Поле калькулятора ждёт проценты, поэтому туда подставляется 40.
+        </p>
         {callFeedback ? (
           <p data-testid="call-feedback">{callFeedback.ok ? "OK: " : "Fail: "}{callFeedback.detail}</p>
         ) : null}
@@ -710,13 +801,7 @@ export function AcademyHubScreen() {
             ))}
           </ul>
         )}
-        {reviewLines ? (
-          <article data-testid="review-report">
-            {reviewLines.map((line, index) => (
-              <p key={`${index}-${line}`}>{line}</p>
-            ))}
-          </article>
-        ) : null}
+        <p className="academy-hub__note">Разбор выбранного решения показан в учебном пути выше.</p>
       </section>
 
       <section className="academy-hub__section">
@@ -966,5 +1051,63 @@ function DiagQuestion(props: {
         Нет
       </label>
     </fieldset>
+  );
+}
+
+function ArchiveFrames(props: {
+  replay: HandReplay | null;
+  viewFrame: number | null;
+  gradedFrame: number | null;
+  onView: (frame: number) => void;
+}) {
+  if (!props.replay) return null;
+  const shown = props.replay.frames.find((frame) => frame.frame === props.viewFrame) ?? props.replay.frames[0];
+  return (
+    <div data-testid="archive-frames">
+      <div className="frame-switch" role="group" aria-label="Сохранённые кадры">
+        {props.replay.frames.map((frame) => (
+          <button
+            key={frame.frame}
+            type="button"
+            data-graded={frame.graded ? "yes" : "no"}
+            aria-current={frame.frame === props.viewFrame ? "true" : undefined}
+            onClick={() => props.onView(frame.frame)}
+          >
+            Кадр {frame.frame}
+            {frame.graded ? " · оценка" : ""}
+          </button>
+        ))}
+      </div>
+      {props.replay.missingNeighborsRu ? <p>{props.replay.missingNeighborsRu}</p> : null}
+      {props.replay.showdownRu ? <p>{props.replay.showdownRu}</p> : null}
+      {shown ? (
+        <article className="archive-frame" data-testid="archive-view" data-frame={shown.frame}>
+          <p>
+            {shown.streetRu}. Банк {shown.pot}. До колла {shown.toCall}.
+            {shown.frame === props.gradedFrame ? " Это кадр оценки." : " Это соседний сохранённый кадр."}
+          </p>
+          <p>Карман героя: {shown.hole}. Борд: {shown.board}.</p>
+          <ul className="archive-stacks">
+            {shown.seats.map((seat) => (
+              <li key={seat.seat}>
+                Место {seat.seat}: стек {seat.stack}, ставка улицы {seat.streetBet}
+                {seat.folded ? ", фолд" : ""}
+              </li>
+            ))}
+          </ul>
+          {shown.actions.length === 0 ? <p>{shown.actionsNoteRu}</p> : null}
+          {shown.actions.length > 0 ? (
+            <>
+              <ul>
+                {shown.actions.map((action) => (
+                  <li key={action}>{action}</li>
+                ))}
+              </ul>
+              <p>{shown.actionsNoteRu}</p>
+            </>
+          ) : null}
+        </article>
+      ) : null}
+    </div>
   );
 }

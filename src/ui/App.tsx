@@ -22,7 +22,7 @@ export type ToolId = (typeof TOOLS)[number]["id"];
 type ScreenId = ToolId | "table" | "bots" | "trainer";
 
 function readScreen(): ScreenId {
-  const id = window.location.hash.replace(/^#/, "");
+  const id = window.location.hash.replace(/^#/, "").split("?")[0] ?? "";
   if (id === "table") return "table";
   if (id === "bots") return "bots";
   if (id === "trainer") return "trainer";
@@ -31,9 +31,14 @@ function readScreen(): ScreenId {
 
 export function App() {
   const [tool, setTool] = useState<ScreenId>(readScreen);
+  const [academyAlive, setAcademyAlive] = useState(readScreen() === "trainer");
 
   useEffect(() => {
-    const sync = () => setTool(readScreen());
+    const sync = () => {
+      const next = readScreen();
+      if (next === "trainer") setAcademyAlive(true);
+      setTool(next);
+    };
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
@@ -58,7 +63,10 @@ export function App() {
           <a
             href="#trainer"
             aria-current={tool === "trainer" ? "page" : undefined}
-            onClick={() => setTool("trainer")}
+            onClick={() => {
+              setAcademyAlive(true);
+              setTool("trainer");
+            }}
           >
             Academy
           </a>
@@ -76,7 +84,11 @@ export function App() {
       </header>
       {tool === "table" ? <TableScreen /> : null}
       {tool === "bots" ? <BotTableScreen /> : null}
-      {tool === "trainer" ? <AcademyHubScreen /> : null}
+      {academyAlive ? (
+        <div hidden={tool !== "trainer"}>
+          <AcademyHubScreen />
+        </div>
+      ) : null}
       {tool === "equity" ? <EquityCalculator /> : null}
       {tool === "hit" ? <HitCalculator /> : null}
       {tool === "odds" ? <PotCalculator /> : null}

@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Card } from "../../domain/card.js";
 import { cardKey } from "../../domain/card.js";
-import { seededRandomSource } from "../../domain/random.js";
-import { formatCard } from "../format.js";
+import { formatCard, RANK_LABEL } from "../format.js";
+
+const SUIT_SYMBOL = { s: "♠", h: "♥", d: "♦", c: "♣" } as const;
 import {
   ALL_ARCHETYPES,
   ARCHETYPE_LABEL_RU,
@@ -15,8 +16,18 @@ import {
   type Difficulty,
   type TablePresetId,
 } from "./bot-presets.js";
-import { BotSession, createSeededDeckFactory, type BotSeatView, type BotSessionSnapshot } from "./bot-session.js";
+import { seatAnchors } from "./bot-table-layout.js";
+import { BotSession, createCryptoDeckFactory, type BotSeatView, type BotSessionSnapshot } from "./bot-session.js";
 import { chipBounds, isLegalSize, PRESET_PERCENTS, quotePreset, type SizeLimits } from "./presets.js";
+import {
+  playSoundsForSnapshotDiff,
+  setTableSoundsMuted,
+  tableSoundsMuted,
+  unlockTableSounds,
+} from "./table-sounds.js";
+
+/** Пауза перед ходом бота на экране — чтобы было видно, кто ходит. */
+const BOT_THINK_MS = 1500;
 
 const STREET_LABEL = {
   preflop: "Префлоп",
@@ -27,31 +38,69 @@ const STREET_LABEL = {
 
 type SetupMode = "preset" | "manual";
 
-function CardFace({ card }: { card: Card }) {
-  return <span className={`card-face suit-${card.suit}`}>{formatCard(card)}</span>;
+function CardFace({ card, large }: { card: Card; large?: boolean }) {
+  const label = formatCard(card);
+  return (
+    <span
+      className={`card-face suit-${card.suit}${large ? " card-face-lg" : ""}`}
+      aria-label={label}
+      title={label}
+    >
+      <span className="card-corner">
+        <span className="card-rank">{RANK_LABEL[card.rank]}</span>
+        <span className="card-suit">{SUIT_SYMBOL[card.suit]}</span>
+      </span>
+    </span>
+  );
 }
 
-function Hole({ seat }: { seat: BotSeatView }) {
+function HoleCards({ seat, large }: { seat: BotSeatView; large?: boolean }) {
   if (!seat.inHand && seat.stack === 0) {
-    return <span className="hole muted">вне сдачи</span>;
+    return <span className="pt-hole muted">вне сдачи</span>;
   }
   if (seat.holeCards) {
+    /* Открытые карты — крупные и внахлёст у всех (герой и боты). */
     return (
-      <span className="hole">
+      <span className="pt-hole pt-hole-open">
         {seat.holeCards.map((card) => (
-          <CardFace key={cardKey(card)} card={card} />
+          <CardFace key={cardKey(card)} card={card} large />
         ))}
-        {seat.handNameRu ? <span className="hand-name">{seat.handNameRu}</span> : null}
       </span>
     );
   }
-  if (!seat.inHand) return <span className="hole muted">ожидает</span>;
+  if (!seat.inHand) return <span className="pt-hole muted">—</span>;
   return (
-    <span className="hole">
-      <span className="card-back" role="img" aria-label="закрытая карта" />
-      <span className="card-back" role="img" aria-label="закрытая карта" />
+    <span className={`pt-hole${large ? " pt-hole-hero" : ""}`}>
+      <span className={`card-back${large ? " card-back-lg" : ""}`} role="img" aria-label="закрытая карта" />
+      <span className={`card-back${large ? " card-back-lg" : ""}`} role="img" aria-label="закрытая карта" />
     </span>
   );
+}
+
+function ChipPile({ amount }: { amount: number }) {
+  if (amount <= 0) return null;
+  const n = Math.min(5, Math.max(1, Math.ceil(amount / 20)));
+  return (
+    <span className="pt-chips" title={`${amount}`}>
+      <span className="pt-chip-stack" aria-hidden="true">
+        {Array.from({ length: n }, (_, index) => (
+          <span key={index} className={`pt-chip pt-chip-${index % 4}`} />
+        ))}
+      </span>
+      <span className="pt-chip-amount">{amount}</span>
+    </span>
+  );
+}
+
+function seatDisplayName(seat: BotSeatView): string {
+  if (seat.role === "hero") return "Герой";
+  if (seat.archetypeLabel) return seat.archetypeLabel;
+  return `Место ${seat.id + 1}`;
+}
+
+function seatInitial(seat: BotSeatView): string {
+  const name = seatDisplayName(seat);
+  return name.slice(0, 1).toUpperCase();
 }
 
 function limitsFromSnap(snap: BotSessionSnapshot): SizeLimits | null {
@@ -84,19 +133,20 @@ function Sizing({
   const chips = Number.isInteger(to) ? to - limits.streetBet : 0;
   const legal = Number.isInteger(to) && isLegalSize(limits, to, chips);
   return (
-    <div className="sizing">
-      <label>
+    <div className="sizing pt-sizing">
+      <label className="pt-size-to">
         До
         <input value={raw} onChange={(event) => setRaw(event.target.value)} inputMode="numeric" />
       </label>
       <input
+        className="pt-size-range"
         type="range"
         min={bounds.min}
         max={bounds.max}
         value={Number.isInteger(to) ? Math.min(bounds.max, Math.max(bounds.min, to)) : bounds.min}
         onChange={(event) => setRaw(event.target.value)}
       />
-      <div className="row-actions">
+      <div className="pt-size-presets">
         {PRESET_PERCENTS.map((item) => {
           const quote = quotePreset(item.percent, visiblePot, limits);
           return (
@@ -116,14 +166,129 @@ function Sizing({
   );
 }
 
-function orderedSeats(snap: BotSessionSnapshot): BotSeatView[] {
+/** Герой первым, остальные по часовой от него. */
+function seatsClockwiseFromHero(snap: BotSessionSnapshot): BotSeatView[] {
   const heroIndex = snap.seats.findIndex((seat) => seat.id === snap.heroStableId);
   if (heroIndex < 0) return snap.seats;
-  return [...snap.seats.slice(heroIndex + 1), ...snap.seats.slice(0, heroIndex + 1)];
+  return [...snap.seats.slice(heroIndex), ...snap.seats.slice(0, heroIndex)];
 }
 
 function setupLocked(snap: BotSessionSnapshot | null): boolean {
   return snap !== null && snap.status === "hand";
+}
+
+/** Зона «лицом к центру»: фланги важнее верха/низа, иначе углы ломают ряд who→ставки. */
+function seatZone(left: number, top: number): "n" | "s" | "e" | "w" {
+  if (left <= 28) return "w";
+  if (left >= 72) return "e";
+  if (top >= 62) return "s";
+  if (top <= 38) return "n";
+  if (left >= 55) return "e";
+  return "w";
+}
+
+function TableSeat({
+  seat,
+  left,
+  top,
+  isHero,
+  isWinner,
+}: {
+  seat: BotSeatView;
+  left: number;
+  top: number;
+  isHero: boolean;
+  isWinner: boolean;
+}) {
+  const zone = seatZone(left, top);
+  const classes = [
+    "pt-seat",
+    `pt-zone-${zone}`,
+    isHero ? "pt-seat-hero seat-hero" : "seat-opponent",
+    seat.acting ? "acting" : "",
+    seat.folded ? "pt-folded" : "",
+    !seat.inHand ? "pt-out" : "",
+    seat.allIn ? "pt-allin" : "",
+    isWinner ? "pt-winner" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  /*
+    Who у борта; карты сразу «под» who (к сукну), не улетают к банку.
+    Дальше к центру — puck и ставка.
+  */
+  return (
+    <section
+      className={classes}
+      style={{ left: `${left}%`, top: `${top}%` }}
+      data-seat={seat.id}
+      data-winner={isWinner ? "1" : "0"}
+      aria-label={isHero ? "Герой" : `Место ${seat.id + 1}`}
+    >
+      <div className="pt-identity-block">
+        <div className="pt-who">
+          <div
+            className={`pt-avatar${seat.acting ? " pt-avatar-turn" : ""}${isWinner ? " pt-avatar-win" : ""}`}
+            aria-hidden="true"
+          >
+            {seatInitial(seat)}
+          </div>
+          <div className="pt-info">
+            <span className="pt-seat-name">{seatDisplayName(seat)}</span>
+            <span className="pt-seat-stack">{seat.stack}</span>
+          </div>
+          <div className="pt-pucks" aria-hidden="true">
+            {seat.isButton ? <span className="pt-puck pt-btn">D</span> : null}
+            {seat.isSmallBlind ? <span className="pt-puck pt-sb">SB</span> : null}
+            {seat.isBigBlind ? <span className="pt-puck pt-bb">BB</span> : null}
+          </div>
+        </div>
+        <div className="pt-cards-stack">
+          <HoleCards seat={seat} large={isHero} />
+          {seat.handNameRu ? <p className="pt-hand-name">{seat.handNameRu}</p> : null}
+        </div>
+      </div>
+      <div className="pt-seat-bet" data-action-slot>
+        {seat.streetBet > 0 ? <ChipPile amount={seat.streetBet} /> : null}
+        {isWinner ? <span className="pt-action-tag pt-win-tag">Выиграл</span> : null}
+        {!isWinner && seat.lastActionRu ? <span className="pt-action-tag">{seat.lastActionRu}</span> : null}
+      </div>
+    </section>
+  );
+}
+
+type PotFlyChip = {
+  key: string;
+  toLeft: number;
+  toTop: number;
+  delayMs: number;
+};
+
+function winnerIdsFromSnap(snap: BotSessionSnapshot): Set<number> {
+  const ids = new Set<number>();
+  for (const pot of snap.pots) {
+    for (const winner of pot.winners) ids.add(winner);
+  }
+  return ids;
+}
+
+function buildPotFlyChips(
+  winners: Array<{ id: number; left: number; top: number }>,
+  dealSerial: number,
+): PotFlyChip[] {
+  const chips: PotFlyChip[] = [];
+  winners.forEach((winner, winnerIndex) => {
+    for (let index = 0; index < 5; index += 1) {
+      chips.push({
+        key: `${dealSerial}:${winner.id}:${index}`,
+        toLeft: winner.left + (index - 2) * 1.1,
+        toTop: winner.top + (index % 2 === 0 ? -1.2 : 1.2),
+        delayMs: index * 55 + winnerIndex * 90,
+      });
+    }
+  });
+  return chips;
 }
 
 export function BotTableScreen() {
@@ -134,14 +299,38 @@ export function BotTableScreen() {
   const [botArchetypes, setBotArchetypes] = useState<ArchetypeId[]>(() => defaultBotArchetypes(5));
   const [session, setSession] = useState<BotSession | null>(null);
   const [tick, setTick] = useState(0);
+  const [soundMuted, setSoundMuted] = useState(() => tableSoundsMuted());
+  const [potFly, setPotFly] = useState<{ dealSerial: number; chips: PotFlyChip[] } | null>(null);
+  const prevSnapRef = useRef<BotSessionSnapshot | null>(null);
+
+  useEffect(() => {
+    return () => {
+      session?.dispose();
+    };
+  }, [session]);
 
   const snap = useMemo(() => {
     void tick;
     return session?.snapshot() ?? null;
   }, [session, tick]);
 
+  useEffect(() => {
+    if (!snap) {
+      prevSnapRef.current = null;
+      return;
+    }
+    playSoundsForSnapshotDiff(prevSnapRef.current, snap);
+    prevSnapRef.current = snap;
+  }, [snap]);
+
   function refresh() {
     setTick((value) => value + 1);
+  }
+
+  function toggleMute() {
+    const next = !soundMuted;
+    setSoundMuted(next);
+    setTableSoundsMuted(next);
   }
 
   function setSeatCountSafe(count: number) {
@@ -156,8 +345,14 @@ export function BotTableScreen() {
   }
 
   function start() {
-    const createDeckRandom = createSeededDeckFactory(11);
-    const decisionRandom = seededRandomSource(17);
+    unlockTableSounds();
+    session?.dispose();
+    prevSnapRef.current = null;
+    setPotFly(null);
+    // Игра: crypto на каждую сдачу + отдельный crypto для решений ботов. Сиды — только в тестах.
+    const createDeckRandom = createCryptoDeckFactory();
+    const onUpdate = () => setTick((value) => value + 1);
+    const paced = { botPauseMs: BOT_THINK_MS, onUpdate, createDeckRandom } as const;
     if (mode === "preset") {
       const preset = presetById(presetId);
       setSession(
@@ -165,8 +360,7 @@ export function BotTableScreen() {
           seats: preset.seats,
           difficulty: preset.difficulty,
           buttonId: preset.buttonId,
-          createDeckRandom,
-          decisionRandom,
+          ...paced,
         }),
       );
     } else {
@@ -175,8 +369,7 @@ export function BotTableScreen() {
           seats: buildManualSeats(seatCount, botArchetypes),
           difficulty,
           buttonId: 0,
-          createDeckRandom,
-          decisionRandom,
+          ...paced,
         }),
       );
     }
@@ -185,15 +378,49 @@ export function BotTableScreen() {
 
   const locked = setupLocked(snap);
   const limits = snap ? limitsFromSnap(snap) : null;
-  const seats = snap ? orderedSeats(snap) : [];
-  const opponents = seats.filter((seat) => seat.id !== snap?.heroStableId);
-  const hero = snap?.seats.find((seat) => seat.id === snap.heroStableId) ?? null;
+  const around = snap ? seatsClockwiseFromHero(snap) : [];
+  const anchors = around.length >= 2 ? seatAnchors(around.length) : [];
+  const actingSeat = snap?.seats.find((seat) => seat.acting) ?? null;
+  const winnerIds = useMemo(() => (snap ? winnerIdsFromSnap(snap) : new Set<number>()), [snap]);
+  const showWin = Boolean(snap && snap.pots.length > 0 && (snap.status === "between" || snap.status === "ended"));
+  const winnerTargets = useMemo(() => {
+    if (!showWin || around.length === 0) return [] as Array<{ id: number; left: number; top: number; seat: BotSeatView }>;
+    return around.flatMap((seat, index) => {
+      if (!winnerIds.has(seat.id)) return [];
+      const anchor = anchors[index] ?? { left: 50, top: 50 };
+      return [{ id: seat.id, left: anchor.left, top: anchor.top, seat }];
+    });
+  }, [showWin, around, anchors, winnerIds]);
 
+  useEffect(() => {
+    if (!snap || !showWin || winnerTargets.length === 0) return;
+    if (potFly?.dealSerial === snap.dealSerial) return;
+    setPotFly({
+      dealSerial: snap.dealSerial,
+      chips: buildPotFlyChips(
+        winnerTargets.map(({ id, left, top }) => ({ id, left, top })),
+        snap.dealSerial,
+      ),
+    });
+  }, [snap, showWin, winnerTargets, potFly]);
+
+  useEffect(() => {
+    if (!snap) {
+      setPotFly(null);
+      return;
+    }
+    if (snap.status === "hand" && potFly && potFly.dealSerial !== snap.dealSerial) {
+      setPotFly(null);
+    }
+  }, [snap, potFly]);
   return (
     <article className="table-screen bot-table">
       <header className="tool-head">
         <h1>Стол с ботами</h1>
         <p>Несколько раздач, архетипы и одна сложность. Ручной стол остаётся по ссылке «Стол».</p>
+        <button type="button" className="pt-mute" onClick={toggleMute} aria-pressed={soundMuted}>
+          {soundMuted ? "Звук выкл." : "Звук вкл."}
+        </button>
       </header>
       <div className="bot-setup">
         <fieldset className="bot-mode" disabled={locked}>
@@ -311,163 +538,202 @@ export function BotTableScreen() {
             data-difficulty={snap.difficulty}
             data-seats={snap.seats.length}
           />
-          <p className="hint">
-            Сложность: {DIFFICULTY_LABEL_RU[snap.difficulty]}
-            {snap.status === "error" && snap.errorMessage ? ` · ошибка: ${snap.errorMessage}` : ""}
-            {snap.endReason ? ` · конец: ${snap.endReason}` : ""}
-          </p>
-          <div className="felt-rim">
-            <div className="felt bot-felt">
-              <div className="bot-opponents" aria-label="Соперники">
-                {opponents.map((seat) => (
-                  <section key={seat.id} className={`seat seat-opponent ${seat.acting ? "acting" : ""}`}>
-                    <p className="seat-name">
-                      <strong>Место {seat.id + 1}</strong>
-                      <span>
-                        {[
-                          seat.archetypeLabel,
-                          seat.isButton ? "баттон" : null,
-                          seat.isSmallBlind ? "МБ" : null,
-                          seat.isBigBlind ? "ББ" : null,
-                          seat.acting ? "ход" : null,
-                          seat.folded ? "фолд" : null,
-                          !seat.inHand && seat.stack === 0 ? "выбыл" : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || "ждёт"}
-                      </span>
-                    </p>
-                    <Hole seat={seat} />
-                    <p className="seat-chips">
-                      Стек {seat.stack}
-                      {seat.streetBet > 0 ? ` · ставка ${seat.streetBet}` : ""}
-                    </p>
-                  </section>
-                ))}
-              </div>
-              <div className="board-row">
-                <p>
-                  {snap.street ? STREET_LABEL[snap.street] : "—"} · банк {snap.visiblePot}
-                </p>
-                <div className="board">
-                  {snap.board.length === 0 ? <span>Карт на столе нет</span> : null}
-                  {snap.board.map((card) => (
-                    <CardFace key={cardKey(card)} card={card} />
-                  ))}
+          <div className="pt-table-toolbar">
+            <p className="pt-status-line">
+              {snap.street ? STREET_LABEL[snap.street] : "—"}
+              {" · "}
+              сдача {snap.dealSerial}
+              {" · "}
+              {DIFFICULTY_LABEL_RU[snap.difficulty]}
+              {snap.status === "error" && snap.errorMessage ? ` · ошибка: ${snap.errorMessage}` : ""}
+              {snap.endReason ? ` · конец: ${snap.endReason}` : ""}
+            </p>
+            {snap.canNextDeal ? (
+              <button
+                type="button"
+                className="pt-next-deal"
+                onClick={() => {
+                  unlockTableSounds();
+                  session?.nextHand();
+                  refresh();
+                }}
+              >
+                Следующая раздача
+              </button>
+            ) : null}
+          </div>
+
+          <div className="pt-stage">
+            <div className="pt-table-wrap">
+              <div className="pt-rail">
+                <div className="pt-felt" data-testid="bot-felt">
+                  <div className="pt-center">
+                    <div className="pt-board board">
+                      {snap.board.length === 0 ? <span className="pt-board-empty">Префлоп</span> : null}
+                      {snap.board.map((card) => (
+                        <CardFace key={cardKey(card)} card={card} large />
+                      ))}
+                    </div>
+                    <div className="pt-pot">
+                      {!showWin && snap.visiblePot > 0 ? <ChipPile amount={snap.visiblePot} /> : null}
+                      {!showWin ? (
+                        <p className="pt-pot-label">
+                          Банк {snap.visiblePot}
+                          {snap.pot > 0 && snap.pot !== snap.visiblePot ? ` · собрано ${snap.pot}` : ""}
+                        </p>
+                      ) : null}
+                    </div>
+                    {snap.pots.length > 1 ? (
+                      <p className="pt-side-hint">
+                        Побочные:{" "}
+                        {snap.pots
+                          .slice(1)
+                          .map((pot) => pot.amount)
+                          .join(" · ")}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {potFly && potFly.dealSerial === snap.dealSerial ? (
+                    <div className="pt-fly-layer" aria-hidden="true">
+                      {potFly.chips.map((chip) => (
+                        <span
+                          key={chip.key}
+                          className="pt-fly-chip"
+                          style={
+                            {
+                              "--to-left": `${chip.toLeft}%`,
+                              "--to-top": `${chip.toTop}%`,
+                              animationDelay: `${chip.delayMs}ms`,
+                            } as CSSProperties
+                          }
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+
+                  <div className="pt-orbit" aria-label="Соперники">
+                    {around.map((seat, index) => {
+                      const anchor = anchors[index];
+                      const isHero = seat.id === snap.heroStableId;
+                      return (
+                        <TableSeat
+                          key={seat.id}
+                          seat={seat}
+                          isHero={isHero}
+                          isWinner={showWin && winnerIds.has(seat.id)}
+                          left={anchor.left}
+                          top={anchor.top}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-              {hero ? (
-                <section className={`seat seat-hero ${hero.acting ? "acting" : ""}`} aria-label="Герой">
-                  <p className="seat-name">
-                    <strong>Герой · место {hero.id + 1}</strong>
-                    <span>
-                      {[
-                        hero.isButton ? "баттон" : null,
-                        hero.isSmallBlind ? "МБ" : null,
-                        hero.isBigBlind ? "ББ" : null,
-                        hero.acting ? "ход" : null,
-                        hero.folded ? "фолд" : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || "ждёт"}
-                    </span>
-                  </p>
-                  <Hole seat={hero} />
-                  <p className="seat-chips">
-                    Стек {hero.stack}
-                    {hero.streetBet > 0 ? ` · ставка ${hero.streetBet}` : ""}
-                  </p>
-                </section>
-              ) : null}
             </div>
           </div>
+
           {snap.pots.length > 0 ? (
-            <section className="result" aria-live="polite" data-testid="bot-pots">
+            <section className="result pt-pots-panel" aria-live="polite" data-testid="bot-pots">
               <h2>Банки</h2>
               {snap.pots.map((pot, index) => (
                 <div key={`${pot.amount}-${index}`}>
                   <p>
                     {index === 0 ? "Основной" : `Побочный ${index}`} банк: {pot.amount}
                   </p>
-                  <p>Право: {pot.eligible.map((id) => `место ${id + 1}`).join(", ")}</p>
-                  <p>Победители: {pot.winners.map((id) => `место ${id + 1}`).join(", ") || "—"}</p>
+                  <p>
+                    Победители:{" "}
+                    {pot.winners
+                      .map((id) => {
+                        const seat = snap.seats.find((item) => item.id === id);
+                        return seat ? seatDisplayName(seat) : `место ${id + 1}`;
+                      })
+                      .join(", ") || "—"}
+                  </p>
                   <ul>
-                    {pot.shares.map((share) => (
-                      <li key={share.seat}>
-                        Выплата место {share.seat + 1}: {share.amount}
-                      </li>
-                    ))}
+                    {pot.shares.map((share) => {
+                      const seat = snap.seats.find((item) => item.id === share.seat);
+                      const name = seat ? seatDisplayName(seat) : `место ${share.seat + 1}`;
+                      return (
+                        <li key={share.seat}>
+                          Выплата {name}: {share.amount}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               ))}
               {snap.phase === "uncontested" ? <p>Без вскрытия</p> : null}
             </section>
           ) : null}
-          {snap.isHeroToAct ? (
-            <div className="row-actions">
-              {snap.legalActions.some((action) => action.type === "fold") ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    session?.actHero({ type: "fold" });
-                    refresh();
-                  }}
-                >
-                  Фолд
-                </button>
-              ) : null}
-              {snap.legalActions.some((action) => action.type === "check") ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    session?.actHero({ type: "check" });
-                    refresh();
-                  }}
-                >
-                  Чек
-                </button>
-              ) : null}
-              {snap.legalActions.map((action) =>
-                action.type === "call" ? (
-                  <button
-                    key="call"
-                    type="button"
+
+          <div className="pt-controls">
+            {snap.isHeroToAct ? (
+              <div className="pt-action-bar">
+                <div className="pt-basic-actions">
+                  {snap.legalActions.some((action) => action.type === "fold") ? (
+                    <button
+                      type="button"
                     onClick={() => {
-                      session?.actHero({ type: "call" });
+                      unlockTableSounds();
+                      session?.actHero({ type: "fold" });
                       refresh();
                     }}
                   >
-                    Колл {action.amount}
+                    Фолд
                   </button>
-                ) : null,
-              )}
+                ) : null}
+                {snap.legalActions.some((action) => action.type === "check") ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unlockTableSounds();
+                      session?.actHero({ type: "check" });
+                      refresh();
+                    }}
+                  >
+                    Чек
+                  </button>
+                ) : null}
+                {snap.legalActions.map((action) =>
+                  action.type === "call" ? (
+                    <button
+                      key="call"
+                      type="button"
+                      onClick={() => {
+                        unlockTableSounds();
+                        session?.actHero({ type: "call" });
+                        refresh();
+                      }}
+                    >
+                      Колл {action.amount}
+                    </button>
+                  ) : null,
+                )}
+              </div>
+              {limits ? (
+                <Sizing
+                  key={`${snap.dealSerial}:${snap.logLength}`}
+                  limits={limits}
+                  visiblePot={snap.visiblePot}
+                  onSend={(to) => {
+                    unlockTableSounds();
+                    session?.actHeroSized(to);
+                    refresh();
+                  }}
+                />
+              ) : null}
             </div>
           ) : null}
-          {snap.isHeroToAct && limits ? (
-            <Sizing
-              key={`${snap.dealSerial}:${snap.logLength}`}
-              limits={limits}
-              visiblePot={snap.visiblePot}
-              onSend={(to) => {
-                session?.actHeroSized(to);
-                refresh();
-              }}
-            />
-          ) : null}
-          {snap.canNextDeal ? (
-            <button
-              type="button"
-              onClick={() => {
-                session?.nextHand();
-                refresh();
-              }}
-            >
-              Следующая раздача
-            </button>
-          ) : null}
-          {snap.status === "ended" ? (
-            <p className="hint">Сессия завершена{snap.endReason ? `: ${snap.endReason}` : ""}.</p>
-          ) : null}
+            {snap.status === "ended" ? (
+              <p className="hint">Сессия завершена{snap.endReason ? `: ${snap.endReason}` : ""}.</p>
+            ) : null}
+            {!snap.isHeroToAct && snap.status === "hand" ? (
+              <p className="hint pt-wait">
+                {actingSeat ? `Ходит: ${seatDisplayName(actingSeat)}` : "Ожидание хода…"}
+              </p>
+            ) : null}
+          </div>
         </>
       ) : null}
     </article>

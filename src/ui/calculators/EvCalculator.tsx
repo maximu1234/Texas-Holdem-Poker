@@ -108,27 +108,29 @@ export function EvCalculator() {
                   { label: "Погрешность", value: "нет, это сумма заданных исходов" },
                 ]}
               />
-              <table className="outcomes">
-                <caption>Исходы</caption>
-                <thead>
-                  <tr>
-                    <th>Исход</th>
-                    <th>Вероятность</th>
-                    <th>Фишки</th>
-                    <th>Вклад</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.outcomes.map((outcome) => (
-                    <tr key={outcome.label}>
-                      <td>{outcome.label}</td>
-                      <td>{formatShare(outcome.probability)}</td>
-                      <td>{formatChips(outcome.chips)}</td>
-                      <td>{formatChips(outcome.contribution)}</td>
+              <div className="table-scroll">
+                <table className="outcomes">
+                  <caption>Исходы</caption>
+                  <thead>
+                    <tr>
+                      <th>Исход</th>
+                      <th>Вероятность</th>
+                      <th>Фишки</th>
+                      <th>Вклад</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {result.outcomes.map((outcome) => (
+                      <tr key={outcome.label}>
+                        <td>{outcome.label}</td>
+                        <td>{formatShare(outcome.probability)}</td>
+                        <td>{formatChips(outcome.chips)}</td>
+                        <td>{formatChips(outcome.contribution)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           ) : (
             <Pending>Результата ещё нет.</Pending>

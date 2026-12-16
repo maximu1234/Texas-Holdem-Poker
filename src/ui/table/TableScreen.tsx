@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Card } from "../../domain/card.js";
 import { cardKey } from "../../domain/card.js";
 import type { RandomSource } from "../../domain/random.js";
-import { formatCard } from "../format.js";
+import { formatCard, RANK_LABEL } from "../format.js";
+import { seatAnchors } from "./bot-table-layout.js";
 import {
   seatName,
   type EngineFace,
@@ -27,6 +28,8 @@ const SPEEDS: { id: AnimationSpeed; label: string }[] = [
   { id: "instant", label: "Мгновенно" },
 ];
 
+const SUIT_SYMBOL = { s: "♠", h: "♥", d: "♦", c: "♣" } as const;
+
 function limitsOf(engine: EngineFace): SizeLimits | null {
   if (!engine.sizing) return null;
   return {
@@ -38,49 +41,129 @@ function limitsOf(engine: EngineFace): SizeLimits | null {
   };
 }
 
-function Cards({ cards }: { cards: SeatCards }) {
-  if (cards.kind === "back") {
-    return (
-      <span className="hole">
-        <span className="card-back" role="img" aria-label="закрытая карта" />
-        <span className="card-back" role="img" aria-label="закрытая карта" />
-      </span>
-    );
-  }
+function CardFace({ card, large }: { card: Card; large?: boolean }) {
+  const label = formatCard(card);
   return (
-    <span className="hole">
-      {cards.cards.map((card) => (
-        <CardFace key={cardKey(card)} card={card} />
-      ))}
-      {cards.nameRu ? <span className="hand-name">{cards.nameRu}</span> : null}
+    <span
+      className={`card-face suit-${card.suit}${large ? " card-face-lg" : ""}`}
+      aria-label={label}
+      title={label}
+    >
+      <span className="card-corner">
+        <span className="card-rank">{RANK_LABEL[card.rank]}</span>
+        <span className="card-suit">{SUIT_SYMBOL[card.suit]}</span>
+      </span>
     </span>
   );
 }
 
-function CardFace({ card }: { card: Card }) {
-  return <span className={`card-face suit-${card.suit}`}>{formatCard(card)}</span>;
+function ChipPile({ amount }: { amount: number }) {
+  if (amount <= 0) return null;
+  const n = Math.min(5, Math.max(1, Math.ceil(amount / 20)));
+  return (
+    <span className="pt-chips" title={`${amount}`}>
+      <span className="pt-chip-stack" aria-hidden="true">
+        {Array.from({ length: n }, (_, index) => (
+          <span key={index} className={`pt-chip pt-chip-${index % 4}`} />
+        ))}
+      </span>
+      <span className="pt-chip-amount">{amount}</span>
+    </span>
+  );
 }
 
-function SeatBlock({ seat, place }: { seat: SeatPicture; place: "hero" | "opponent" }) {
-  const marks = [
-    seat.isButton ? "баттон" : null,
-    seat.isSmallBlind ? "малый блайнд" : null,
-    seat.isBigBlind ? "большой блайнд" : null,
-    seat.acting ? "ход" : null,
-    seat.folded ? "фолд" : null,
-    seat.stack === 0 ? "олл-ин" : null,
-  ].filter((mark): mark is string => mark !== null);
+function HoleCards({ cards, large }: { cards: SeatCards; large?: boolean }) {
+  if (cards.kind === "back") {
+    return (
+      <span className={`pt-hole${large ? " pt-hole-hero" : ""}`}>
+        <span className={`card-back${large ? " card-back-lg" : ""}`} role="img" aria-label="закрытая карта" />
+        <span className={`card-back${large ? " card-back-lg" : ""}`} role="img" aria-label="закрытая карта" />
+      </span>
+    );
+  }
   return (
-    <section className={`seat seat-${place}`} aria-label={place === "hero" ? "Герой" : "Соперник"}>
-      <p className="seat-name">
-        <strong>{seatName(seat.seat)}</strong>
-        <span>{marks.join(" · ") || "ждёт"}</span>
-      </p>
-      <Cards cards={seat.cards} />
-      <p className="seat-chips">
-        Стек {seat.stack}
-        {seat.streetBet > 0 ? ` · ставка ${seat.streetBet}` : ""}
-      </p>
+    <span className="pt-hole pt-hole-open">
+      {cards.cards.map((card) => (
+        <CardFace key={cardKey(card)} card={card} large />
+      ))}
+    </span>
+  );
+}
+
+function seatZone(left: number, top: number): "n" | "s" | "e" | "w" {
+  if (left <= 28) return "w";
+  if (left >= 72) return "e";
+  if (top >= 62) return "s";
+  if (top <= 38) return "n";
+  if (left >= 55) return "e";
+  return "w";
+}
+
+function HuSeat({
+  seat,
+  left,
+  top,
+  isHero,
+  isWinner,
+}: {
+  seat: SeatPicture;
+  left: number;
+  top: number;
+  isHero: boolean;
+  isWinner: boolean;
+}) {
+  const zone = seatZone(left, top);
+  const name = seatName(seat.seat);
+  const handNameRu = seat.cards.kind === "open" ? seat.cards.nameRu : null;
+  const classes = [
+    "pt-seat",
+    `pt-zone-${zone}`,
+    isHero ? "pt-seat-hero seat-hero" : "seat-opponent",
+    seat.acting ? "acting" : "",
+    seat.folded ? "pt-folded" : "",
+    seat.allIn ? "pt-allin" : "",
+    isWinner ? "pt-winner" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <section
+      className={classes}
+      style={{ left: `${left}%`, top: `${top}%` }}
+      data-seat={seat.seat}
+      data-winner={isWinner ? "1" : "0"}
+      aria-label={isHero ? "Герой" : "Соперник"}
+    >
+      <div className="pt-identity-block">
+        <div className="pt-who">
+          <div
+            className={`pt-avatar${seat.acting ? " pt-avatar-turn" : ""}${isWinner ? " pt-avatar-win" : ""}`}
+            aria-hidden="true"
+          >
+            {name.slice(-1)}
+          </div>
+          <div className="pt-info">
+            <span className="pt-seat-name">{name}</span>
+            <span className="pt-seat-stack">Стек {seat.stack}</span>
+          </div>
+          <div className="pt-pucks" aria-hidden="true">
+            {seat.isButton ? <span className="pt-puck pt-btn">D</span> : null}
+            {seat.isSmallBlind ? <span className="pt-puck pt-sb">SB</span> : null}
+            {seat.isBigBlind ? <span className="pt-puck pt-bb">BB</span> : null}
+          </div>
+        </div>
+        <div className="pt-cards-stack">
+          <HoleCards cards={seat.cards} large={isHero} />
+          {handNameRu ? <p className="pt-hand-name">{handNameRu}</p> : null}
+        </div>
+      </div>
+      <div className="pt-seat-bet" data-action-slot>
+        {seat.streetBet > 0 ? <ChipPile amount={seat.streetBet} /> : null}
+        {isWinner ? <span className="pt-action-tag pt-win-tag">Выиграл</span> : null}
+        {!isWinner && seat.folded ? <span className="pt-action-tag">Фолд</span> : null}
+        {!isWinner && !seat.folded && seat.allIn ? <span className="pt-action-tag">Олл-ин</span> : null}
+      </div>
     </section>
   );
 }
@@ -107,8 +190,8 @@ function Sizing({
     limits.toCall > 0 && whole && chips >= limits.toCall ? `, рейз ${chips - limits.toCall}` : "";
 
   return (
-    <div className="sizing">
-      <div className="row-actions">
+    <div className="sizing pt-sizing hu-sizing">
+      <div className="pt-size-presets">
         {PRESET_PERCENTS.map((preset) => {
           const quote = quotePreset(preset.percent, potForPreset, limits);
           const name =
@@ -129,17 +212,26 @@ function Sizing({
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => onSend(limits.maxTo)}
+        >
+          {limits.toCall > 0
+            ? `Олл-ин: ${limits.maxTo - limits.streetBet} фишек, рейз ${limits.maxTo - limits.streetBet - limits.toCall}`
+            : `Олл-ин: ${limits.maxTo - limits.streetBet} фишек`}
+        </button>
       </div>
       <form
-        className="size-form"
+        className="size-form hu-size-form"
         onSubmit={(event) => {
           event.preventDefault();
           if (draftLegal) onSend(draftTo);
         }}
       >
-        <label>
+        <label className="pt-size-to hu-size-range-label">
           Размер ставки
           <input
+            className="pt-size-range"
             type="range"
             min={bounds.min}
             max={bounds.max}
@@ -149,7 +241,7 @@ function Sizing({
             onChange={(event) => setRaw(event.target.value)}
           />
         </label>
-        <label>
+        <label className="pt-size-to">
           Фишек сейчас
           <input
             type="number"
@@ -170,14 +262,6 @@ function Sizing({
           {limits.kind === "bet" ? `Ставка ${whole ? chips : ""}` : `Рейз ${whole ? chips : ""}`}
         </button>
       </form>
-      <button
-        type="button"
-        onClick={() => onSend(limits.maxTo)}
-      >
-        {limits.toCall > 0
-          ? `Олл-ин: ${limits.maxTo - limits.streetBet} фишек, рейз ${limits.maxTo - limits.streetBet - limits.toCall}`
-          : `Олл-ин: ${limits.maxTo - limits.streetBet} фишек`}
-      </button>
     </div>
   );
 }
@@ -189,6 +273,7 @@ export function TableScreen({ random }: { random?: RandomSource }) {
   const [speed, setSpeed] = useState<AnimationSpeed>("normal");
   const [paused, setPaused] = useState(false);
   const [tick, setTick] = useState(0);
+  void tick;
   const snap = table.snapshot();
   const limits = snap.engine.actor === snap.viewedSeat ? limitsOf(snap.engine) : null;
 
@@ -222,9 +307,13 @@ export function TableScreen({ random }: { random?: RandomSource }) {
   }
 
   const actorTurn = snap.engine.phase === "betting" && snap.engine.actor === snap.viewedSeat;
+  const anchors = seatAnchors(2);
+  const around = [snap.picture.hero, snap.picture.opponent];
+  const winners = new Set(snap.result?.winners ?? []);
+  const showWin = snap.result !== null;
 
   return (
-    <article className="table-screen">
+    <article className="table-screen bot-table hu-table">
       <header className="tool-head">
         <h1>Стол</h1>
         <p>Одна раздача на двоих. Оба места ведёт один человек. Следующая сдача не начинается.</p>
@@ -241,41 +330,76 @@ export function TableScreen({ random }: { random?: RandomSource }) {
         data-engine-pot={snap.engine.visiblePot}
         data-behind={snap.behind ? "yes" : "no"}
       />
-      <div className="seat-switch" role="group" aria-label="Какое место видно снизу">
-        {[0, 1].map((seat) => (
-          <button
-            key={seat}
-            type="button"
-            aria-pressed={snap.viewedSeat === seat}
-            onClick={() => {
-              table.viewSeat(seat);
-              refresh(false);
-            }}
-          >
-            {seatName(seat)}
-          </button>
-        ))}
-      </div>
-      <div className="felt-rim">
-        <div className="felt">
-          <SeatBlock seat={snap.picture.opponent} place="opponent" />
-          <div className="board-row">
-            <p>
-              {STREET_LABEL[snap.picture.street]} · банк {snap.picture.visiblePot}
-            </p>
-            <div className="board">
-              {snap.picture.board.length === 0 ? <span>Карт на столе нет</span> : null}
-              {snap.picture.board.map((card) => (
-                <CardFace key={cardKey(card)} card={card} />
-              ))}
-            </div>
-            {snap.behind ? <p className="lag">Картинка догоняет раздачу</p> : null}
-          </div>
-          <SeatBlock seat={snap.picture.hero} place="hero" />
+
+      <div className="pt-table-toolbar hu-toolbar">
+        <p className="pt-status-line">
+          {STREET_LABEL[snap.picture.street]}
+          {" · "}
+          банк {snap.picture.visiblePot}
+          {snap.behind ? " · картинка догоняет" : ""}
+        </p>
+        <div className="seat-switch" role="group" aria-label="Какое место видно снизу">
+          {[0, 1].map((seat) => (
+            <button
+              key={seat}
+              type="button"
+              aria-pressed={snap.viewedSeat === seat}
+              onClick={() => {
+                table.viewSeat(seat);
+                refresh(false);
+              }}
+            >
+              {seatName(seat)}
+            </button>
+          ))}
         </div>
       </div>
+
+      <div className="pt-stage">
+        <div className="pt-table-wrap">
+          <div className="pt-rail">
+            <div className="pt-felt" data-testid="hu-felt">
+              <div className="pt-center">
+                <div className="pt-board board">
+                  {snap.picture.board.length === 0 ? (
+                    <span className="pt-board-empty">Префлоп</span>
+                  ) : null}
+                  {snap.picture.board.map((card) => (
+                    <CardFace key={cardKey(card)} card={card} large />
+                  ))}
+                </div>
+                <div className="pt-pot">
+                  {!showWin && snap.picture.visiblePot > 0 ? (
+                    <ChipPile amount={snap.picture.visiblePot} />
+                  ) : null}
+                  {!showWin ? (
+                    <p className="pt-pot-label">Банк {snap.picture.visiblePot}</p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="pt-orbit" aria-label="Места">
+                {around.map((seat, index) => {
+                  const anchor = anchors[index]!;
+                  return (
+                    <HuSeat
+                      key={seat.seat}
+                      seat={seat}
+                      isHero={index === 0}
+                      isWinner={showWin && winners.has(seat.seat)}
+                      left={anchor.left}
+                      top={anchor.top}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {snap.result ? (
-        <section className="result" aria-live="polite">
+        <section className="result pt-pots-panel" aria-live="polite">
           <h2>Итог раздачи</h2>
           <p>Победитель: {snap.result.winners.map(seatName).join(", ")}</p>
           <p>Основной банк: {snap.result.mainAmount}</p>
@@ -292,41 +416,66 @@ export function TableScreen({ random }: { random?: RandomSource }) {
           {snap.result.phase === "uncontested" ? <p>Без вскрытия</p> : null}
         </section>
       ) : null}
-      {snap.engine.phase === "betting" && !actorTurn ? (
-        <p className="hint">
-          Сейчас ход {snap.engine.actor === null ? "не назначен" : seatName(snap.engine.actor)}. Переключите место, чтобы ходить.
-        </p>
-      ) : null}
-      {actorTurn ? (
-        <div className="row-actions">
-          {snap.engine.canFold ? (
-            <button type="button" onClick={() => { table.actSimple("fold"); refresh(true); }}>
-              Фолд
-            </button>
-          ) : null}
-          {snap.engine.canCheck ? (
-            <button type="button" onClick={() => { table.actSimple("check"); refresh(true); }}>
-              Чек
-            </button>
-          ) : null}
-          {snap.engine.callAmount !== null ? (
-            <button type="button" onClick={() => { table.actSimple("call"); refresh(true); }}>
-              Колл {snap.engine.callAmount}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-      {actorTurn && limits ? (
-        <Sizing
-          key={`${snap.engine.frame}:${snap.viewedSeat}`}
-          limits={limits}
-          visiblePot={snap.engine.visiblePot}
-          onSend={(to) => {
-            table.actSized(to);
-            refresh(true);
-          }}
-        />
-      ) : null}
+
+      <div className="pt-controls">
+        {snap.engine.phase === "betting" && !actorTurn ? (
+          <p className="hint pt-wait">
+            Сейчас ход {snap.engine.actor === null ? "не назначен" : seatName(snap.engine.actor)}.
+            Переключите место, чтобы ходить.
+          </p>
+        ) : null}
+        {actorTurn ? (
+          <div className="pt-action-bar">
+            <div className="pt-basic-actions">
+              {snap.engine.canFold ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    table.actSimple("fold");
+                    refresh(true);
+                  }}
+                >
+                  Фолд
+                </button>
+              ) : null}
+              {snap.engine.canCheck ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    table.actSimple("check");
+                    refresh(true);
+                  }}
+                >
+                  Чек
+                </button>
+              ) : null}
+              {snap.engine.callAmount !== null ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    table.actSimple("call");
+                    refresh(true);
+                  }}
+                >
+                  Колл {snap.engine.callAmount}
+                </button>
+              ) : null}
+            </div>
+            {limits ? (
+              <Sizing
+                key={`${snap.engine.frame}:${snap.viewedSeat}`}
+                limits={limits}
+                visiblePot={snap.engine.visiblePot}
+                onSend={(to) => {
+                  table.actSized(to);
+                  refresh(true);
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
       <fieldset className="speed">
         <legend>Скорость анимации</legend>
         {SPEEDS.map((item) => (

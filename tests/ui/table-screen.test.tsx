@@ -52,13 +52,13 @@ describe("стол heads-up", () => {
     const hero = cardsOf(0);
     const other = cardsOf(1);
     expect(hero).toHaveLength(2);
-    expect(within(screen.getByRole("region", { name: "Герой" })).getByText(hero[0]!)).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Герой" })).getByText(hero[1]!)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Герой" })).getByLabelText(hero[0]!)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Герой" })).getByLabelText(hero[1]!)).toBeTruthy();
     absent(other);
     expect(screen.getAllByRole("img", { name: "закрытая карта" })).toHaveLength(2);
 
     await user.click(screen.getByRole("button", { name: "Место 2" }));
-    expect(within(screen.getByRole("region", { name: "Герой" })).getByText(other[0]!)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Герой" })).getByLabelText(other[0]!)).toBeTruthy();
     absent(hero);
     expect(sync().engineActor).toBe("0");
   });
@@ -193,7 +193,7 @@ describe("стол heads-up", () => {
     const text = document.body.textContent ?? "";
     for (const card of shown) expect(text).toContain(card);
     expect(hand.board()).toHaveLength(5);
-    expect(screen.getAllByText(formatCard(hand.board()[0]!)).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(formatCard(hand.board()[0]!)).length).toBeGreaterThan(0);
   });
 
   it("ход применяется сразу, пауза не откатывает раздачу, мгновенный режим не ждёт", async () => {

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BotAction } from "../../src/ai/types.js";
 import { cardKey } from "../../src/domain/card.js";
 import { seededRandomSource } from "../../src/domain/random.js";
@@ -9,6 +9,7 @@ import { showdownView } from "../../src/observation/showdown.js";
 import { ALL_ARCHETYPES, buildManualSeats, presetById } from "../../src/ui/table/bot-presets.js";
 import {
   BotSession,
+  createCryptoDeckFactory,
   createSeededDeckFactory,
   type SeatRecord,
 } from "../../src/ui/table/bot-session.js";
@@ -78,6 +79,44 @@ function finishWithHeroFold(session: BotSession): void {
 }
 
 describe("сессия ботов", () => {
+  it("крипто-фабрика даёт новый независимый RNG на каждый вызов", () => {
+    const factory = createCryptoDeckFactory();
+    const first = factory();
+    const second = factory();
+    expect(first).not.toBe(second);
+    expect(first.nextInt(52)).toBeGreaterThanOrEqual(0);
+    expect(second.nextInt(52)).toBeGreaterThanOrEqual(0);
+  });
+
+  it("сидедная фабрика по-прежнему воспроизводима и независима от решений", () => {
+    const leftDeck = createSeededDeckFactory(11);
+    const rightDeck = createSeededDeckFactory(11);
+    const decision = seededRandomSource(17);
+    const leftRolls = [leftDeck().nextInt(52), leftDeck().nextInt(52)];
+    const rightRolls = [rightDeck().nextInt(52), rightDeck().nextInt(52)];
+    expect(leftRolls).toEqual(rightRolls);
+    expect(leftRolls[0]).not.toBe(decision.nextInt(52));
+  });
+
+  it("две сессии без сида не копируют одну и ту же стартовую колоду", () => {
+    const make = () =>
+      new BotSession({
+        seats: seats([0, "hero", null], [1, "bot", "nit"]),
+        difficulty: "high",
+        buttonId: 0,
+        createDeckRandom: createCryptoDeckFactory(),
+      });
+    const holes = Array.from({ length: 8 }, () => heroHoleKeys(make()).join(","));
+    expect(new Set(holes).size).toBeGreaterThan(1);
+  });
+
+  it("экран ботов не передаёт фиксированные seed 11/17", () => {
+    const source = readFileSync("src/ui/table/BotTableScreen.tsx", "utf8");
+    expect(source).not.toMatch(/createSeededDeckFactory\s*\(\s*11\s*\)/);
+    expect(source).not.toMatch(/seededRandomSource\s*\(\s*17\s*\)/);
+    expect(source).toMatch(/createCryptoDeckFactory\s*\(\s*\)/);
+  });
+
   it("два генератора колоды и решения — разные объекты на каждой сдаче", () => {
     const decks: object[] = [];
     const decision = seededRandomSource(2);
@@ -149,6 +188,31 @@ describe("сессия ботов", () => {
     expect(left.status).toBe(right.status);
   });
 
+  it("закрывающий чек остаётся на плашке после смены улицы", () => {
+    const session = new BotSession({
+      seats: seats([0, "hero", null], [1, "bot", "nit"]),
+      difficulty: "high",
+      buttonId: 0,
+      createDeckRandom: createSeededDeckFactory(101),
+      decisionRandom: seededRandomSource(102),
+      decideFn(view) {
+        if (view.legalActions.some((action) => action.type === "check")) return { type: "check" };
+        if (view.legalActions.some((action) => action.type === "call")) return { type: "call" };
+        return { type: "fold" };
+      },
+    });
+    expect(session.snapshot().isHeroToAct).toBe(true);
+    const call = session.snapshot().legalActions.find((action) => action.type === "call");
+    expect(call?.type).toBe("call");
+    if (call?.type === "call") session.actHero({ type: "call" });
+    session.pump();
+    const snap = session.snapshot();
+    expect(snap.street).toBe("flop");
+    expect(snap.board).toHaveLength(3);
+    const bot = snap.seats.find((seat) => seat.role === "bot");
+    expect(bot?.lastActionRu).toBe("Чек");
+  });
+
   it("pump пишет ходы ботов и останавливается на герое", () => {
     const session = new BotSession({
       seats: seats([0, "bot", "nit"], [1, "bot", "calling-station"], [2, "hero", null]),
@@ -182,6 +246,36 @@ describe("сессия ботов", () => {
     session.pump();
     session.pump();
     expect(session.snapshot().logLength).toBe(length);
+  });
+
+  it("botPauseMs откладывает ход бота до таймера", () => {
+    vi.useFakeTimers();
+    const updates: number[] = [];
+    const session = new BotSession({
+      seats: seats([0, "bot", "nit"], [1, "bot", "calling-station"], [2, "hero", null]),
+      difficulty: "high",
+      buttonId: 0,
+      createDeckRandom: createSeededDeckFactory(21),
+      decisionRandom: seededRandomSource(22),
+      botPauseMs: 1000,
+      onUpdate: () => updates.push(1),
+    });
+    const before = session.snapshot();
+    expect(before.isHeroToAct).toBe(false);
+    expect(before.seats.some((seat) => seat.acting && seat.role === "bot")).toBe(true);
+    const lengthBefore = before.logLength;
+    vi.advanceTimersByTime(999);
+    expect(session.snapshot().logLength).toBe(lengthBefore);
+    expect(updates).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    expect(session.snapshot().logLength).toBeGreaterThan(lengthBefore);
+    expect(updates.length).toBeGreaterThan(0);
+    session.dispose();
+    vi.useRealTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("стеки 1 и 1 закрывают раздачу без ходов в журнале", () => {

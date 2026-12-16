@@ -22,11 +22,16 @@ import { isLegalSize, type SizeLimits } from "./presets.js";
 
 export type { SeatRecord };
 
-/** Новый объект колоды на каждый вызов; сиды идут base, base+1, … */
+/** Новый объект колоды на каждый вызов; сиды идут base, base+1, … Только тесты/воспроизведение. */
 export function createSeededDeckFactory(baseSeed: number): () => RandomSource {
   if (!Number.isInteger(baseSeed)) throw new Error("Сид колоды должен быть целым");
   let serial = 0;
   return () => seededRandomSource(baseSeed + serial++);
+}
+
+/** Игровая фабрика: каждый вызов — новый crypto RNG, без фиксированного seed. */
+export function createCryptoDeckFactory(): () => RandomSource {
+  return () => cryptoRandomSource();
 }
 
 export type SessionStatus = "hand" | "between" | "ended" | "error";
@@ -51,6 +56,13 @@ export interface BotSessionConfig {
   actHand?: (hand: Hand, action: PlayerAction) => void;
   /** Тестовый шов: подмена decide. */
   decideFn?: typeof decide;
+  /**
+   * Пауза перед каждым ходом бота (мс). 0 = как в тестах, все ходы сразу.
+   * На экране ~1–2 с, чтобы было видно, кто ходит.
+   */
+  botPauseMs?: number;
+  /** Вызов после хода/планирования паузы — экран делает refresh. */
+  onUpdate?: () => void;
 }
 
 export interface StableShare {
@@ -81,6 +93,8 @@ export interface BotSeatView {
   inHand: boolean;
   holeCards: Card[] | null;
   handNameRu: string | null;
+  /** Последнее действие места на текущей улице (для подписи у аватара). */
+  lastActionRu: string | null;
 }
 
 export interface BotSessionSnapshot {
@@ -99,6 +113,8 @@ export interface BotSessionSnapshot {
   heroStableId: number;
   isHeroToAct: boolean;
   logLength: number;
+  /** Тип последнего хода в журнале (для звуков); null если журнал пуст. */
+  lastActionType: "fold" | "check" | "call" | "bet" | "raise" | null;
   buttonStableId: number;
   seats: BotSeatView[];
   pots: StablePot[];
@@ -120,6 +136,27 @@ function copyCard(card: Card): Card {
   return { ...card };
 }
 
+function formatSeatAction(action: { type: string; amount?: number; to?: number }): string {
+  if (action.type === "fold") return "Фолд";
+  if (action.type === "check") return "Чек";
+  if (action.type === "call") return action.amount !== undefined ? `Колл ${action.amount}` : "Колл";
+  if (action.type === "bet") return action.to !== undefined ? `Бет ${action.to}` : "Бет";
+  if (action.type === "raise") return action.to !== undefined ? `Рейз ${action.to}` : "Рейз";
+  return action.type;
+}
+
+function lastActionTypeFromLog(
+  log: readonly { action: { type: string } }[],
+): BotSessionSnapshot["lastActionType"] {
+  const last = log[log.length - 1];
+  if (!last) return null;
+  const type = last.action.type;
+  if (type === "fold" || type === "check" || type === "call" || type === "bet" || type === "raise") {
+    return type;
+  }
+  return null;
+}
+
 /**
  * Сессия ботов. Hand внутри. Экран получает только снимок.
  * decide читает PlayerObservation и DecisionContext.
@@ -134,6 +171,8 @@ export class BotSession {
   readonly #actHand: (hand: Hand, action: PlayerAction) => void;
   readonly #decideFn: typeof decide;
   readonly #heroId: number;
+  readonly #botPauseMs: number;
+  readonly #onUpdate: (() => void) | null;
   readonly #keys = new Map<string, KeyMemory>();
 
   #status: SessionStatus = "hand";
@@ -145,6 +184,7 @@ export class BotSession {
   #buttonStableId: number;
   #settledPots: StablePot[] = [];
   #settledStacksWrittenFor = 0;
+  #pumpTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(config: BotSessionConfig) {
     const seats = config.seats.map((seat) => ({ ...seat }));
@@ -197,8 +237,18 @@ export class BotSession {
     this.#actHand = config.actHand ?? ((hand, action) => hand.act(action));
     this.#decideFn = config.decideFn ?? decide;
     this.#heroId = seats.find((seat) => seat.role === "hero")!.id;
+    this.#botPauseMs =
+      typeof config.botPauseMs === "number" && Number.isFinite(config.botPauseMs) && config.botPauseMs > 0
+        ? Math.floor(config.botPauseMs)
+        : 0;
+    this.#onUpdate = config.onUpdate ?? null;
     this.#buttonStableId = config.buttonId;
     this.#startDeal(seats.map((seat) => seat.stack), config.buttonId, Array.from({ length: seats.length }, (_, id) => id));
+  }
+
+  /** Снять таймер паузы ботов (смена сессии / размонтирование). */
+  dispose(): void {
+    this.#clearPumpTimer();
   }
 
   status(): SessionStatus {
@@ -222,21 +272,11 @@ export class BotSession {
   }
 
   pump(): void {
-    if (this.#status !== "hand" || !this.#hand) return;
-    for (;;) {
-      if (this.#status !== "hand" || !this.#hand || this.#hand.phase() !== "betting") break;
-      const actor = this.#hand.actor();
-      if (actor === null) break;
-      const stableId = this.#handSeatToStableId[actor];
-      if (this.#seatById(stableId).role === "hero") return;
-      this.#applyBotTurn();
-      if (this.#status !== "hand") return;
-      if (this.#hand.phase() !== "betting") {
-        this.#finishHand();
-        return;
-      }
+    if (this.#botPauseMs > 0) {
+      this.#scheduleBotPump();
+      return;
     }
-    if (this.#status === "hand" && this.#hand && this.#hand.phase() !== "betting") this.#finishHand();
+    this.#pumpSync();
   }
 
   actHero(action: Exclude<PlayerAction, { seat: number }> | BotAction): void {
@@ -246,15 +286,18 @@ export class BotSession {
     if (actor === null) return;
     const stableId = this.#handSeatToStableId[actor];
     if (this.#seatById(stableId).role !== "hero") return;
+    this.#clearPumpTimer();
     const playerAction = { ...action, seat: actor } as PlayerAction;
     try {
       this.#actHand(this.#hand, playerAction);
     } catch (error) {
       this.#fail(error);
+      this.#onUpdate?.();
       return;
     }
     if (this.#hand.phase() !== "betting") this.#finishHand();
     else this.pump();
+    this.#onUpdate?.();
   }
 
   actHeroSized(to: number): void {
@@ -270,15 +313,18 @@ export class BotSession {
 
   nextHand(): void {
     if (this.#status !== "between") return;
+    this.#clearPumpTimer();
     const stacks = this.#seats.map((seat) => seat.stack);
     const plan = nextDeal(stacks, this.#buttonStableId);
     if (!plan) {
       this.#status = "ended";
       this.#endReason = "not-enough-players";
+      this.#onUpdate?.();
       return;
     }
     const nextButtonStable = plan.handSeatToStableId[plan.button];
     this.#startDeal(plan.stacks, nextButtonStable, plan.handSeatToStableId);
+    this.#onUpdate?.();
   }
 
   /**
@@ -352,6 +398,17 @@ export class BotSession {
       return heroView.seats[index]?.streetBet ?? 0;
     });
     const visiblePot = pot + streetBets.reduce((sum, value) => sum + value, 0);
+    const street = heroView?.street ?? hand.street();
+    const log = hand.log();
+    // Последнее действие места в журнале целиком — не только текущей улицы.
+    // Иначе закрывающий чек/колл сразу пропадает: улица уже сменилась, а плашки нет.
+    const lastActionByStable = new Map<number, string>();
+    for (let index = log.length - 1; index >= 0; index -= 1) {
+      const entry = log[index];
+      const stable = this.#handSeatToStableId[entry.seat];
+      if (lastActionByStable.has(stable)) continue;
+      lastActionByStable.set(stable, formatSeatAction(entry.action));
+    }
     const seats: BotSeatView[] = this.#seats.map((seat) => {
       const index = this.#handSeatToStableId.indexOf(seat.id);
       const inHand = seatsInHand.has(seat.id);
@@ -371,12 +428,17 @@ export class BotSession {
         this.#difficulty === "teaching" && seat.role === "bot" && seat.archetype
           ? ARCHETYPE_LABEL_RU[seat.archetype]
           : null;
+      const folded = observed?.folded ?? false;
+      const allIn = observed?.allIn ?? seat.stack === 0;
+      let lastActionRu = lastActionByStable.get(seat.id) ?? null;
+      if (!lastActionRu && allIn && inHand) lastActionRu = "Олл-ин";
+      if (!lastActionRu && folded) lastActionRu = "Фолд";
       return {
         id: seat.id,
         stack: inHand && observed ? observed.stack : seat.stack,
         streetBet: observed?.streetBet ?? 0,
-        folded: observed?.folded ?? false,
-        allIn: observed?.allIn ?? seat.stack === 0,
+        folded,
+        allIn,
         role: seat.role,
         archetype: seat.archetype,
         archetypeLabel: label,
@@ -387,6 +449,7 @@ export class BotSession {
         inHand,
         holeCards,
         handNameRu,
+        lastActionRu,
       };
     });
     const legal =
@@ -412,6 +475,7 @@ export class BotSession {
         hand.phase() === "betting" &&
         actorStableId === heroId,
       logLength: hand.log().length,
+      lastActionType: lastActionTypeFromLog(hand.log()),
       buttonStableId: this.#buttonStableId,
       seats,
       pots: this.#settledPots.map((potItem) => ({
@@ -442,6 +506,7 @@ export class BotSession {
       heroStableId: this.#heroId,
       isHeroToAct: false,
       logLength: 0,
+      lastActionType: null,
       buttonStableId: this.#buttonStableId,
       seats: this.#seats.map((seat) => ({
         id: seat.id,
@@ -462,6 +527,7 @@ export class BotSession {
         inHand: false,
         holeCards: null,
         handNameRu: null,
+        lastActionRu: null,
       })),
       pots: this.#settledPots.map((potItem) => ({
         amount: potItem.amount,
@@ -475,6 +541,7 @@ export class BotSession {
   }
 
   #startDeal(stacks: number[], buttonStableId: number, handSeatToStableId: number[]): void {
+    this.#clearPumpTimer();
     const button = handSeatToStableId.indexOf(buttonStableId);
     if (button < 0) throw new Error("Баттон не входит в сдачу");
     // RNG до мутаций: отказ factory не портит between/ended.
@@ -612,8 +679,65 @@ export class BotSession {
   }
 
   #fail(error: unknown): void {
+    this.#clearPumpTimer();
     this.#status = "error";
     this.#errorMessage = error instanceof Error ? error.message : String(error);
+  }
+
+  #pumpSync(): void {
+    if (this.#status !== "hand" || !this.#hand) return;
+    for (;;) {
+      if (this.#status !== "hand" || !this.#hand || this.#hand.phase() !== "betting") break;
+      const actor = this.#hand.actor();
+      if (actor === null) break;
+      const stableId = this.#handSeatToStableId[actor];
+      if (this.#seatById(stableId).role === "hero") return;
+      this.#applyBotTurn();
+      if (this.#status !== "hand") return;
+      if (this.#hand.phase() !== "betting") {
+        this.#finishHand();
+        return;
+      }
+    }
+    if (this.#status === "hand" && this.#hand && this.#hand.phase() !== "betting") this.#finishHand();
+  }
+
+  #botIsToAct(): boolean {
+    if (this.#status !== "hand" || !this.#hand || this.#hand.phase() !== "betting") return false;
+    const actor = this.#hand.actor();
+    if (actor === null) return false;
+    return this.#seatById(this.#handSeatToStableId[actor]).role === "bot";
+  }
+
+  #clearPumpTimer(): void {
+    if (this.#pumpTimer === null) return;
+    clearTimeout(this.#pumpTimer);
+    this.#pumpTimer = null;
+  }
+
+  /** Пауза, затем один ход бота; снова планирует, пока ход не у героя / конец раздачи. */
+  #scheduleBotPump(): void {
+    if (this.#pumpTimer !== null) return;
+    if (!this.#botIsToAct()) {
+      if (this.#status === "hand" && this.#hand && this.#hand.phase() !== "betting") this.#finishHand();
+      return;
+    }
+    this.#pumpTimer = setTimeout(() => {
+      this.#pumpTimer = null;
+      if (!this.#botIsToAct()) {
+        if (this.#status === "hand" && this.#hand && this.#hand.phase() !== "betting") this.#finishHand();
+        this.#onUpdate?.();
+        return;
+      }
+      this.#applyBotTurn();
+      if (this.#status === "hand" && this.#hand && this.#hand.phase() !== "betting") {
+        this.#finishHand();
+        this.#onUpdate?.();
+        return;
+      }
+      this.#onUpdate?.();
+      if (this.#botIsToAct()) this.#scheduleBotPump();
+    }, this.#botPauseMs);
   }
 
   #seatById(id: number): SeatRecord {

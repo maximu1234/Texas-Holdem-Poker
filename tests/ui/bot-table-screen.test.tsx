@@ -70,6 +70,8 @@ describe("экран стола с ботами", () => {
     expect(firstDeal).toBe(1);
     await playUntilNextDeal(user);
     expect(screen.getByTestId("bot-pots")).toBeTruthy();
+    expect(document.querySelector('[data-winner="1"]')).toBeTruthy();
+    expect(screen.getByText("Выиграл")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Следующая раздача" }));
     const secondDeal = Number(screen.getByTestId("bot-sync").getAttribute("data-deal"));
     expect(secondDeal).toBe(firstDeal + 1);

@@ -304,6 +304,35 @@ footer { margin-top: 1.2rem; }
 .size-readout { margin: 0; }
 .table-screen .row-actions { margin-top: 0.8rem; }
 .table-screen button[aria-pressed="true"] { outline: 2px solid #1a120c; }
+.bot-setup { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: end; margin: 0.6rem 0; }
+.bot-setup label { display: flex; flex-direction: column; gap: 0.3rem; }
+.bot-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  align-items: center;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.bot-mode legend { padding: 0; margin-right: 0.4rem; }
+.bot-mode label { flex-direction: row; align-items: center; gap: 0.35rem; }
+.bot-manual-seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.6rem 0.8rem;
+  margin: 0.4rem 0 0.8rem;
+}
+.bot-manual-seats label { display: flex; flex-direction: column; gap: 0.3rem; }
+.bot-felt { border-radius: 1.4rem; }
+.bot-opponents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.6rem;
+}
+.bot-opponents .seat { background: color-mix(in srgb, #0d3b26 35%, transparent); border-radius: 0.6rem; padding: 0.45rem; }
+.seat.acting { outline: 2px solid #f7e7a1; }
+.hole.muted { opacity: 0.75; font-size: 0.85rem; }
 
 @media (max-width: 700px) {
   .felt { border-radius: 1.4rem; }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { EquityCalculator } from "./calculators/EquityCalculator.js";
+import { BotTableScreen } from "./table/BotTableScreen.js";
 import { TableScreen } from "./table/TableScreen.js";
 import { EvCalculator } from "./calculators/EvCalculator.js";
 import { HitCalculator } from "./calculators/HitCalculator.js";
@@ -17,11 +18,12 @@ export const TOOLS = [
 ] as const;
 
 export type ToolId = (typeof TOOLS)[number]["id"];
-type ScreenId = ToolId | "table";
+type ScreenId = ToolId | "table" | "bots";
 
 function readScreen(): ScreenId {
   const id = window.location.hash.replace(/^#/, "");
   if (id === "table") return "table";
+  if (id === "bots") return "bots";
   return TOOLS.some((tool) => tool.id === id) ? (id as ToolId) : "equity";
 }
 
@@ -37,10 +39,15 @@ export function App() {
   return (
     <div className="app">
       <header className="top">
-        <p className="brand">{tool === "table" ? "Учебный стол" : "Учебные калькуляторы"}</p>
+        <p className="brand">
+          {tool === "table" || tool === "bots" ? "Учебный стол" : "Учебные калькуляторы"}
+        </p>
         <nav aria-label="Разделы">
           <a href="#table" aria-current={tool === "table" ? "page" : undefined} onClick={() => setTool("table")}>
             Стол
+          </a>
+          <a href="#bots" aria-current={tool === "bots" ? "page" : undefined} onClick={() => setTool("bots")}>
+            Боты
           </a>
           {TOOLS.map((item) => (
             <a
@@ -55,6 +62,7 @@ export function App() {
         </nav>
       </header>
       {tool === "table" ? <TableScreen /> : null}
+      {tool === "bots" ? <BotTableScreen /> : null}
       {tool === "equity" ? <EquityCalculator /> : null}
       {tool === "hit" ? <HitCalculator /> : null}
       {tool === "odds" ? <PotCalculator /> : null}
@@ -65,7 +73,9 @@ export function App() {
         <p>
           {tool === "table"
             ? "За столом одна раздача. Калькуляторы считаются отдельно и не смотрят карты стола."
-            : "Экраны считают без игрового стола. Боты и тренер к ним не подключены."}
+            : tool === "bots"
+              ? "Стол с ботами: несколько раздач и архетипы. Ручной стол остаётся отдельной ссылкой."
+              : "Экраны считают без игрового стола. Тренер к ним не подключён."}
         </p>
       </footer>
     </div>

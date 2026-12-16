@@ -1,0 +1,131 @@
+import type { DecisionRecord } from "../strategy/types.js";
+import {
+  emptyPlayerModel,
+  type PlayerModel,
+  type SkillAxisState,
+  type SkillLayer,
+} from "../persist/types.js";
+
+/** Minimum n before an axis estimate is treated as known (not OD-11 mastery law). */
+const MIN_N_FOR_ESTIMATE = 3;
+
+export type EvidenceKindLayer = Extract<
+  SkillLayer,
+  "knowledge" | "recognition" | "application" | "application-timed"
+>;
+
+/**
+ * Apply one graded table/review decision to the Player Model.
+ * Table decisions contribute at most the **application** layer, and only on
+ * successful baseline grades (optimal / mixed-ok). Never stamps recognition.
+ * Idempotent on DecisionRecord.id.
+ */
+export function applyDecisionToPlayerModel(
+  model: PlayerModel,
+  record: DecisionRecord,
+): PlayerModel {
+  return applyLayerEvidence(model, {
+    evidenceId: `decision:${record.id}:application`,
+    nodeId: curriculumNodeHint(record),
+    layer: "application",
+    success: isSuccessfulGrade(record),
+    at: record.at,
+    axisHint: axisIdFromRecord(record),
+  });
+}
+
+/**
+ * Record a single skill-layer evidence event (drills, diagnostic items, etc.).
+ * One evidenceId is applied at most once. Success=false never adds a mastery layer.
+ */
+export function applyLayerEvidence(
+  model: PlayerModel,
+  input: {
+    evidenceId: string;
+    nodeId: string;
+    layer: EvidenceKindLayer;
+    success: boolean;
+    at?: string;
+    axisHint?: string;
+  },
+): PlayerModel {
+  const next = structuredClone(model);
+  ensureEvidenceIds(next);
+  if (next.appliedEvidenceIds!.includes(input.evidenceId)) {
+    return next;
+  }
+  next.appliedEvidenceIds!.push(input.evidenceId);
+
+  const at = input.at ?? new Date().toISOString();
+  const axisId = input.axisHint ?? `${input.nodeId}|${input.layer}`;
+  const prev = next.axes[axisId] ?? {
+    axisId,
+    layer: input.layer,
+    estimate: null,
+    confidence: 0,
+    n: 0,
+    lastUpdatedAt: at,
+  };
+
+  if (!input.success) {
+    // Failure / ungraded path: count opportunity on axis only when it was a real graded fail.
+    // Do not add mastery layers.
+    next.axes[axisId] = { ...prev, lastUpdatedAt: at };
+    return next;
+  }
+
+  const n = prev.n + 1;
+  const prevEst = prev.estimate ?? 0.5;
+  const est = prev.estimate == null ? 1 : prevEst + (1 - prevEst) / n;
+  const updated: SkillAxisState = {
+    ...prev,
+    layer: input.layer,
+    n,
+    estimate: n >= MIN_N_FOR_ESTIMATE ? est : null,
+    confidence: Math.min(1, n / 20),
+    lastUpdatedAt: at,
+  };
+  next.axes[axisId] = updated;
+
+  const ev = next.evidenceByNode[input.nodeId] ?? { layers: [], updatedAt: at };
+  const layers = new Set(ev.layers);
+  layers.add(input.layer);
+  next.evidenceByNode[input.nodeId] = { layers: [...layers], updatedAt: at };
+
+  return next;
+}
+
+export function isSuccessfulGrade(record: DecisionRecord): boolean {
+  const g = record.grading.grade;
+  if (g === "ungraded") return false;
+  if (record.grading.method === "none" || record.grading.method === "heuristic-scoring") {
+    // Heuristic / no-baseline path is not mastery evidence for curriculum nodes.
+    return false;
+  }
+  return g === "optimal" || g === "mixed-ok";
+}
+
+function ensureEvidenceIds(model: PlayerModel): void {
+  if (!model.appliedEvidenceIds) model.appliedEvidenceIds = [];
+}
+
+function axisIdFromRecord(record: DecisionRecord): string {
+  const line =
+    typeof record.spot.line === "string"
+      ? record.spot.line
+      : record.spot.line.potType;
+  return `${record.spot.format}|${record.spot.street}|${record.spot.heroPosition}|${line}|application`;
+}
+
+export function curriculumNodeHint(record: DecisionRecord): string {
+  if (record.spot.street === "preflop" && typeof record.spot.line === "string") {
+    return `cash6-preflop-${record.spot.line}`;
+  }
+  return `cash6-${record.spot.street}`;
+}
+
+export function ensurePlayerModel(model: PlayerModel | null): PlayerModel {
+  const m = model ?? emptyPlayerModel();
+  ensureEvidenceIds(m);
+  return m;
+}

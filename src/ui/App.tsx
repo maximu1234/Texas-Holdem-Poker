@@ -7,6 +7,7 @@ import { HitCalculator } from "./calculators/HitCalculator.js";
 import { OutsCalculator } from "./calculators/OutsCalculator.js";
 import { PotCalculator } from "./calculators/PotCalculator.js";
 import { RangeAnalyzer } from "./calculators/RangeAnalyzer.js";
+import { AcademyHubScreen } from "./academy/AcademyHubScreen.js";
 
 export const TOOLS = [
   { id: "equity", label: "Эквити" },
@@ -18,12 +19,13 @@ export const TOOLS = [
 ] as const;
 
 export type ToolId = (typeof TOOLS)[number]["id"];
-type ScreenId = ToolId | "table" | "bots";
+type ScreenId = ToolId | "table" | "bots" | "trainer";
 
 function readScreen(): ScreenId {
   const id = window.location.hash.replace(/^#/, "");
   if (id === "table") return "table";
   if (id === "bots") return "bots";
+  if (id === "trainer") return "trainer";
   return TOOLS.some((tool) => tool.id === id) ? (id as ToolId) : "equity";
 }
 
@@ -40,7 +42,11 @@ export function App() {
     <div className="app">
       <header className="top">
         <p className="brand">
-          {tool === "table" || tool === "bots" ? "Учебный стол" : "Учебные калькуляторы"}
+          {tool === "table" || tool === "bots"
+            ? "Учебный стол"
+            : tool === "trainer"
+              ? "Personal Poker Academy"
+              : "Учебные калькуляторы"}
         </p>
         <nav aria-label="Разделы">
           <a href="#table" aria-current={tool === "table" ? "page" : undefined} onClick={() => setTool("table")}>
@@ -48,6 +54,13 @@ export function App() {
           </a>
           <a href="#bots" aria-current={tool === "bots" ? "page" : undefined} onClick={() => setTool("bots")}>
             Боты
+          </a>
+          <a
+            href="#trainer"
+            aria-current={tool === "trainer" ? "page" : undefined}
+            onClick={() => setTool("trainer")}
+          >
+            Academy
           </a>
           {TOOLS.map((item) => (
             <a
@@ -63,6 +76,7 @@ export function App() {
       </header>
       {tool === "table" ? <TableScreen /> : null}
       {tool === "bots" ? <BotTableScreen /> : null}
+      {tool === "trainer" ? <AcademyHubScreen /> : null}
       {tool === "equity" ? <EquityCalculator /> : null}
       {tool === "hit" ? <HitCalculator /> : null}
       {tool === "odds" ? <PotCalculator /> : null}
@@ -75,7 +89,9 @@ export function App() {
             ? "За столом одна раздача. Калькуляторы считаются отдельно и не смотрят карты стола."
             : tool === "bots"
               ? "Стол с ботами: несколько раздач и архетипы. Ручной стол остаётся отдельной ссылкой."
-              : "Экраны считают без игрового стола. Тренер к ним не подключён."}
+              : tool === "trainer"
+                ? "Academy: диагностика, curriculum, SRS и учебные чарты с provenance."
+                : "Экраны считают без игрового стола. Тренер к ним не подключён."}
         </p>
       </footer>
     </div>

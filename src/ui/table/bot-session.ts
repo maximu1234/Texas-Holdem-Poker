@@ -132,6 +132,18 @@ function keyOf(dealSerial: number, logLength: number): string {
   return `${dealSerial}:${logLength}`;
 }
 
+let botSessionSerial = 0;
+
+/** Unique per BotSession so dealSerial restart does not collide across sessions. */
+function nextBotSessionKey(): string {
+  botSessionSerial += 1;
+  const unique =
+    typeof globalThis.crypto?.randomUUID === "function"
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now().toString(36)}-${botSessionSerial}`;
+  return `bots-${botSessionSerial}-${unique}`;
+}
+
 function copyCard(card: Card): Card {
   return { ...card };
 }
@@ -180,6 +192,7 @@ export class BotSession {
   #errorMessage: string | null = null;
   #hand: Hand | null = null;
   #dealSerial = 0;
+  readonly #sessionKey = nextBotSessionKey();
   #handSeatToStableId: number[] = [];
   #buttonStableId: number;
   #settledPots: StablePot[] = [];
@@ -744,6 +757,19 @@ export class BotSession {
     const seat = this.#seats.find((item) => item.id === id);
     if (!seat) throw new Error("Нет такого места");
     return seat;
+  }
+
+  /** Observation героя для TrainerPort (без Showdown). */
+  observationForTrainer(): PlayerObservation | null {
+    return this.#heroObservation();
+  }
+
+  /**
+   * Stable id of the current deal. Changes when dealSerial advances,
+   * and differs across BotSession instances that reuse dealSerial.
+   */
+  handKey(): string {
+    return `${this.#sessionKey}:deal-${this.#dealSerial}`;
   }
 
   #heroObservation(): PlayerObservation | null {

@@ -1,0 +1,76 @@
+/** @vitest-environment jsdom */
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { clearProcessedDecisionKeys } from "../../src/academy/learning-loop.js";
+import {
+  setAcademyAdapterForTests,
+} from "../../src/academy/table-bridge.js";
+import { seededRandomSource } from "../../src/domain/random.js";
+import { MemoryStorageAdapter } from "../../src/persist/memory.js";
+import { BotTableScreen } from "../../src/ui/table/BotTableScreen.js";
+import { TableScreen } from "../../src/ui/table/TableScreen.js";
+
+let adapter: MemoryStorageAdapter;
+
+beforeEach(() => {
+  clearProcessedDecisionKeys();
+  adapter = new MemoryStorageAdapter();
+  setAcademyAdapterForTests(adapter);
+});
+
+afterEach(() => {
+  cleanup();
+  setAcademyAdapterForTests(null);
+  window.location.hash = "";
+});
+
+describe("стол → Academy persistence", () => {
+  it("две разные HU-раздачи с фолдом сохраняют два DecisionRecord", async () => {
+    const user = userEvent.setup();
+
+    const first = render(<TableScreen random={seededRandomSource(11)} />);
+    await user.click(screen.getByRole("button", { name: "Фолд" }));
+    await waitFor(async () => {
+      expect(await adapter.listDecisions()).toHaveLength(1);
+    });
+    first.unmount();
+
+    render(<TableScreen random={seededRandomSource(29)} />);
+    await user.click(screen.getByRole("button", { name: "Фолд" }));
+    await waitFor(async () => {
+      expect(await adapter.listDecisions()).toHaveLength(2);
+    });
+
+    const decisions = await adapter.listDecisions();
+    expect(new Set(decisions.map((record) => record.id)).size).toBe(2);
+    expect(decisions.every((record) => record.source === "table")).toBe(true);
+  });
+
+  it("две сессии BotTableScreen сохраняют отдельные решения героя", async () => {
+    const user = userEvent.setup();
+
+    async function foldHeadsUp() {
+      await user.selectOptions(screen.getByDisplayValue("Учебный"), "heads-up");
+      await user.click(screen.getByRole("button", { name: "Начать" }));
+      await user.click(await screen.findByRole("button", { name: "Фолд" }));
+    }
+
+    const first = render(<BotTableScreen />);
+    await foldHeadsUp();
+    await waitFor(async () => {
+      expect(await adapter.listDecisions()).toHaveLength(1);
+    });
+    first.unmount();
+
+    render(<BotTableScreen />);
+    await foldHeadsUp();
+    await waitFor(async () => {
+      expect(await adapter.listDecisions()).toHaveLength(2);
+    });
+
+    const decisions = await adapter.listDecisions();
+    expect(new Set(decisions.map((record) => record.id)).size).toBe(2);
+    expect(decisions.every((record) => record.source === "table")).toBe(true);
+  });
+});

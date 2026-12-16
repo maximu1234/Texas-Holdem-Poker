@@ -13,6 +13,7 @@ import {
 } from "./model.js";
 import { chipBounds, isLegalSize, PRESET_PERCENTS, quotePreset, type SizeLimits } from "./presets.js";
 import { ANIMATION_MS, HeadsUpTable, type AnimationSpeed } from "./session.js";
+import { recordTableHeroDecision } from "../../academy/table-bridge.js";
 
 const STREET_LABEL: Record<TableStreet, string> = {
   preflop: "Префлоп",
@@ -277,6 +278,25 @@ export function TableScreen({ random }: { random?: RandomSource }) {
   const snap = table.snapshot();
   const limits = snap.engine.actor === snap.viewedSeat ? limitsOf(snap.engine) : null;
 
+  function heroAct(
+    action: import("../../strategy/types.js").HeroActionTaken,
+    run: () => void,
+  ) {
+    const obs = table.observationForTrainer();
+    const handKey = table.handKey();
+    void recordTableHeroDecision(
+      {
+        observation: obs,
+        heroAction: action,
+        handKey,
+        seatCount: 2,
+      },
+      { format: "hu-cash" },
+    ).catch(() => {});
+    run();
+    refresh(true);
+  }
+
   useEffect(() => {
     if (paused || speed === "instant" || !table.behind()) return;
     const id = window.setTimeout(() => {
@@ -430,10 +450,12 @@ export function TableScreen({ random }: { random?: RandomSource }) {
               {snap.engine.canFold ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    table.actSimple("fold");
-                    refresh(true);
-                  }}
+                  onClick={() =>
+                    heroAct(
+                      { type: "fold", toChips: null, amountAdded: null, unit: "chips", allIn: false },
+                      () => table.actSimple("fold"),
+                    )
+                  }
                 >
                   Фолд
                 </button>
@@ -441,10 +463,12 @@ export function TableScreen({ random }: { random?: RandomSource }) {
               {snap.engine.canCheck ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    table.actSimple("check");
-                    refresh(true);
-                  }}
+                  onClick={() =>
+                    heroAct(
+                      { type: "check", toChips: null, amountAdded: null, unit: "chips", allIn: false },
+                      () => table.actSimple("check"),
+                    )
+                  }
                 >
                   Чек
                 </button>
@@ -452,10 +476,18 @@ export function TableScreen({ random }: { random?: RandomSource }) {
               {snap.engine.callAmount !== null ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    table.actSimple("call");
-                    refresh(true);
-                  }}
+                  onClick={() =>
+                    heroAct(
+                      {
+                        type: "call",
+                        toChips: null,
+                        amountAdded: snap.engine.callAmount,
+                        unit: "chips",
+                        allIn: false,
+                      },
+                      () => table.actSimple("call"),
+                    )
+                  }
                 >
                   Колл {snap.engine.callAmount}
                 </button>
@@ -466,10 +498,18 @@ export function TableScreen({ random }: { random?: RandomSource }) {
                 key={`${snap.engine.frame}:${snap.viewedSeat}`}
                 limits={limits}
                 visiblePot={snap.engine.visiblePot}
-                onSend={(to) => {
-                  table.actSized(to);
-                  refresh(true);
-                }}
+                onSend={(to) =>
+                  heroAct(
+                    {
+                      type: limits.kind === "bet" ? "bet" : "raise",
+                      toChips: to,
+                      amountAdded: null,
+                      unit: "chips",
+                      allIn: false,
+                    },
+                    () => table.actSized(to),
+                  )
+                }
               />
             ) : null}
           </div>

@@ -22,6 +22,18 @@ export const HEADS_UP_BIG_BLIND = 2;
 export const ANIMATION_MS = { slow: 720, normal: 320, fast: 110 } as const;
 export type AnimationSpeed = keyof typeof ANIMATION_MS | "instant";
 
+let huHandSerial = 0;
+
+/** Stable for one HeadsUpTable instance; unique across deals and reloads. */
+export function createHuHandKey(): string {
+  huHandSerial += 1;
+  const unique =
+    typeof globalThis.crypto?.randomUUID === "function"
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now().toString(36)}-${huHandSerial}`;
+  return `hu-${huHandSerial}-${unique}`;
+}
+
 function createHand(random: RandomSource): Hand {
   return new Hand({
     stacks: [HEADS_UP_STACK, HEADS_UP_STACK],
@@ -55,11 +67,17 @@ function publicSeat(seat: PlayerObservation["seats"][number]): PublicSeat {
  */
 export class HeadsUpTable {
   readonly #hand: Hand;
+  readonly #handKey = createHuHandKey();
   #viewed: 0 | 1 = 0;
   #shown = 0;
 
   constructor(random: RandomSource = cryptoRandomSource()) {
     this.#hand = createHand(random);
+  }
+
+  /** Identity of this deal for Academy dedupe. Does not change mid-hand. */
+  handKey(): string {
+    return this.#handKey;
   }
 
   viewSeat(seat: number): void {
@@ -95,6 +113,11 @@ export class HeadsUpTable {
     const chips = to - limits.streetBet;
     if (!isLegalSize(limits, to, chips)) return;
     this.#hand.act({ seat: this.#viewed, type: limits.kind, to });
+  }
+
+  /** Observation места просмотра для TrainerPort (без Showdown). */
+  observationForTrainer(): PlayerObservation {
+    return this.#latest();
   }
 
   snapshot(): TableSnapshot {

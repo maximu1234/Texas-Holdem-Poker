@@ -1255,3 +1255,33 @@ footer { margin-top: 1.2rem; }
     margin-left: 0;
   }
 }
+
+/* Personal Poker Academy hub */
+.academy-hub {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2rem;
+  display: grid;
+  gap: 1.25rem;
+}
+.academy-hub h1 {
+  margin: 0;
+  font-size: 1.75rem;
+}
+.academy-hub__section {
+  display: grid;
+  gap: 0.65rem;
+}
+.academy-hub__section h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.academy-hub__status,
+.academy-hub__note {
+  margin: 0;
+  opacity: 0.85;
+  line-height: 1.4;
+}
+.academy-hub button {
+  justify-self: start;
+}

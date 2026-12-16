@@ -25,6 +25,7 @@ import {
   tableSoundsMuted,
   unlockTableSounds,
 } from "./table-sounds.js";
+import { recordTableHeroDecision } from "../../academy/table-bridge.js";
 
 /** Пауза перед ходом бота на экране — чтобы было видно, кто ходит. */
 const BOT_THINK_MS = 1500;
@@ -376,6 +377,29 @@ export function BotTableScreen() {
     setTick((value) => value + 1);
   }
 
+  function heroAct(
+    action: import("../../strategy/types.js").HeroActionTaken,
+    run: () => void,
+  ) {
+    if (!session || !snap) return;
+    const handKey = session.handKey();
+    const obs = session.observationForTrainer();
+    const seatCount = snap.seats.length;
+    void recordTableHeroDecision(
+      {
+        observation: obs,
+        heroAction: action,
+        handKey,
+        seatCount,
+      },
+      {
+        format: seatCount <= 2 ? "hu-cash" : seatCount <= 6 ? "6max-cash" : "9max-cash",
+      },
+    ).catch(() => {});
+    run();
+    refresh();
+  }
+
   const locked = setupLocked(snap);
   const limits = snap ? limitsFromSnap(snap) : null;
   const around = snap ? seatsClockwiseFromHero(snap) : [];
@@ -674,55 +698,83 @@ export function BotTableScreen() {
                   {snap.legalActions.some((action) => action.type === "fold") ? (
                     <button
                       type="button"
-                    onClick={() => {
-                      unlockTableSounds();
-                      session?.actHero({ type: "fold" });
-                      refresh();
-                    }}
-                  >
-                    Фолд
-                  </button>
-                ) : null}
-                {snap.legalActions.some((action) => action.type === "check") ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      unlockTableSounds();
-                      session?.actHero({ type: "check" });
-                      refresh();
-                    }}
-                  >
-                    Чек
-                  </button>
-                ) : null}
-                {snap.legalActions.map((action) =>
-                  action.type === "call" ? (
-                    <button
-                      key="call"
-                      type="button"
-                      onClick={() => {
-                        unlockTableSounds();
-                        session?.actHero({ type: "call" });
-                        refresh();
-                      }}
+                      onClick={() =>
+                        heroAct(
+                          { type: "fold", toChips: null, amountAdded: null, unit: "chips", allIn: false },
+                          () => {
+                            unlockTableSounds();
+                            session?.actHero({ type: "fold" });
+                          },
+                        )
+                      }
                     >
-                      Колл {action.amount}
+                      Фолд
                     </button>
-                  ) : null,
-                )}
-              </div>
-              {limits ? (
-                <Sizing
-                  key={`${snap.dealSerial}:${snap.logLength}`}
-                  limits={limits}
-                  visiblePot={snap.visiblePot}
-                  onSend={(to) => {
-                    unlockTableSounds();
-                    session?.actHeroSized(to);
-                    refresh();
-                  }}
-                />
-              ) : null}
+                  ) : null}
+                  {snap.legalActions.some((action) => action.type === "check") ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        heroAct(
+                          { type: "check", toChips: null, amountAdded: null, unit: "chips", allIn: false },
+                          () => {
+                            unlockTableSounds();
+                            session?.actHero({ type: "check" });
+                          },
+                        )
+                      }
+                    >
+                      Чек
+                    </button>
+                  ) : null}
+                  {snap.legalActions.map((action) =>
+                    action.type === "call" ? (
+                      <button
+                        key="call"
+                        type="button"
+                        onClick={() =>
+                          heroAct(
+                            {
+                              type: "call",
+                              toChips: null,
+                              amountAdded: action.amount,
+                              unit: "chips",
+                              allIn: false,
+                            },
+                            () => {
+                              unlockTableSounds();
+                              session?.actHero({ type: "call" });
+                            },
+                          )
+                        }
+                      >
+                        Колл {action.amount}
+                      </button>
+                    ) : null,
+                  )}
+                </div>
+                {limits ? (
+                  <Sizing
+                    key={`${snap.dealSerial}:${snap.logLength}`}
+                    limits={limits}
+                    visiblePot={snap.visiblePot}
+                    onSend={(to) =>
+                      heroAct(
+                        {
+                          type: limits.kind === "bet" ? "bet" : "raise",
+                          toChips: to,
+                          amountAdded: null,
+                          unit: "chips",
+                          allIn: false,
+                        },
+                        () => {
+                          unlockTableSounds();
+                          session?.actHeroSized(to);
+                        },
+                      )
+                    }
+                  />
+                ) : null}
             </div>
           ) : null}
             {snap.status === "ended" ? (

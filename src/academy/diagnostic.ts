@@ -76,9 +76,7 @@ export function runDiagnostic(
     summary:
       mode === "demo"
         ? "Демо-диагностика (не записана в профиль)."
-        : cashStrength
-          ? "Диагностика: сильные самооценки в cash preflop — старт с cash-6max. Recognition и application не записаны."
-          : "Диагностика: нужны основы — старт с foundations. Самооценка не записывает слои навыка.",
+        : "Самооценка не подтверждает mastery. Recognition и application не записаны.",
     placementTrackId,
     gapNodeIds,
     strengthNodeIds: [...new Set(strengths)],

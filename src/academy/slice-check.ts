@@ -1,5 +1,6 @@
-import { CURRICULUM_V1, getNode, isMastered } from "./curriculum.js";
-import { gradePractice, masteryBlockReason, practiceTasks, type PracticeTask } from "./node-practice.js";
+import { CURRICULUM_V1, isMastered } from "./curriculum.js";
+import { nodeStatusRu } from "./progress-copy.js";
+import { gradePractice, practiceTasks, type PracticeTask } from "./node-practice.js";
 import type { PlayerModel } from "../persist/types.js";
 import type { StrategyStore } from "../strategy/store.js";
 
@@ -60,15 +61,28 @@ export function gradeSliceAnswer(task: PracticeTask, answer: string): SliceAnswe
 }
 
 /** Unmastered nodes, read from the stored layers. A finished node is absent. */
-export function repeatTopics(model: PlayerModel): RepeatTopic[] {
+export function repeatTopics(model: PlayerModel, store: StrategyStore): RepeatTopic[] {
   return CURRICULUM_V1.filter((node) => !isMastered(model, node.id)).map((node) => ({
     nodeId: node.id,
     titleRu: node.titleRu,
-    reason: openReason(model, node.id),
+    reason: nodeStatusRu(model, node.id, store),
   }));
 }
 
+/**
+ * The same miss text for the node exercise, an SRS card, and the slice check.
+ * Pot-odds adds the share-versus-percent note. The tolerance stays on the task.
+ */
+export const POT_ODDS_SHARE_NOTE =
+  "Ответ — доля от 0 до 1, не проценты. Для банка 100 и колла 50 одна треть — доля около 0.3333; калькулятор показывает 33,33 %, то есть ту же долю в процентах. Число 33,33 в это поле не вводится.";
+
 export function explainSliceMiss(task: PracticeTask): string {
+  const base = explainCheckedValue(task);
+  if (task.id === "foundations-pot-odds:knowledge") return `${base} ${POT_ODDS_SHARE_NOTE}`;
+  return base;
+}
+
+function explainCheckedValue(task: PracticeTask): string {
   if (task.kind === "number" && task.expectedNumber != null) {
     return `${task.checksRu} Та же проверка даёт ${formatExpected(task.expectedNumber)}.`;
   }
@@ -85,11 +99,3 @@ function formatExpected(value: number): string {
   return String(value);
 }
 
-function openReason(model: PlayerModel, nodeId: string): string {
-  const block = masteryBlockReason(nodeId);
-  if (block) return block;
-  const layers = model.evidenceByNode[nodeId]?.layers ?? [];
-  if (layers.length === 0) return "В профиле нет recognition и application.";
-  const title = getNode(nodeId)?.titleRu ?? nodeId;
-  return `${title}: в профиле есть ${layers.join(", ")}. Для закрытия нужны recognition и application.`;
-}

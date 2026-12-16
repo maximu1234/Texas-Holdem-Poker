@@ -144,6 +144,6 @@ describe("полный учебный цикл", () => {
       expect(model.evidenceByNode["foundations-pot-odds"]?.layers).not.toContain("application");
       expect(isMastered(model, "foundations-pot-odds")).toBe(false);
     });
-    expect(screen.getByText(/SRS due: 0/)).toBeTruthy();
+    expect(screen.getByTestId("srs-schedule").textContent).toMatch(/Сейчас сдавать нечего/);
   });
 });

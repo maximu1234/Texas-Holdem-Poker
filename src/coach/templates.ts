@@ -58,7 +58,7 @@ function factLines(facts: FactSnapshot, level: AdviceLevel): string[] {
 function recommendationText(best: ActionScore, level: AdviceLevel): string {
   const why = best.reasons[0] ?? "Сравнение внутри одной шкалы модели";
   if (level === "beginner") {
-    return `Модель предлагает: ${best.labelRu}. Почему: ${why}`;
+    return `Модель предлагает: ${best.labelRu}. Это эвристическая оценка Trainer — не солверный эталон и не учебный чарт baseline. Почему: ${why}`;
   }
   if (level === "intermediate") {
     if (best.scoreKind === "estimated-chip-ev" && best.ev !== null) {

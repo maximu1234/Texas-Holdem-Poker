@@ -15,20 +15,21 @@ import { runDiagnostic } from "../../academy/diagnostic.js";
 import { exploitFromDecisions } from "../../academy/exploit.js";
 import { separateEconomicDisplays } from "../../academy/mtt.js";
 import { buildNextStudyPlan } from "../../academy/next-study.js";
-import { CURRICULUM_V1, getNode, isMastered } from "../../academy/curriculum.js";
+import { CURRICULUM_V1, getNode, isMastered, prerequisitesMet } from "../../academy/curriculum.js";
 import { createSrsItem, dueSrsItems, reviewSrsItem, upsertSrs } from "../../academy/srs.js";
 import { ensurePlayerModel, recordCheckpoint } from "../../academy/player-model.js";
 import { buildHandReplay, type HandReplay } from "../../academy/archive-replay.js";
 import { openStoredReview } from "../../academy/review-open.js";
 import { buildStudyPath } from "../../academy/study-path.js";
-import { gradeSliceAnswer, repeatTopics, sliceChecks } from "../../academy/slice-check.js";
+import { gradeSliceAnswer, POT_ODDS_SHARE_NOTE, repeatTopics, sliceChecks } from "../../academy/slice-check.js";
+import { formatReviewAt, misconceptionLabel, nodeStatusRu, studentFacingCode } from "../../academy/progress-copy.js";
 import { parseBackupText } from "../../persist/backup.js";
 import { nodeKnowledge } from "../../academy/node-knowledge.js";
 import {
-  gradePractice,
   masteryBlockReason,
   nextPracticeTask,
   practiceTasks,
+  publishedRowsForTask,
   recordTaskSuccess,
   type PracticeTask,
 } from "../../academy/node-practice.js";
@@ -61,6 +62,20 @@ type DrillFeedback = { ok: boolean; detail: string } | null;
 
 function cardLayer(nodeId: string): SkillLayer {
   return nodeId.startsWith("foundations-") ? "knowledge" : "recognition";
+}
+
+function studyReady(model: PlayerModel, nodeId: string): boolean {
+  const node = getNode(nodeId);
+  return !!node && prerequisitesMet(model, node);
+}
+
+function waitingCopy(model: PlayerModel, nodeId: string): string {
+  const node = getNode(nodeId);
+  const missing = (node?.prerequisites ?? []).filter((id) => !isMastered(model, id));
+  if (missing.length > 0) {
+    return `Сначала нужны: ${missing.map((id) => getNode(id)?.titleRu ?? id).join(", ")}.`;
+  }
+  return masteryBlockReason(nodeId) ?? "Предыдущие узлы ещё не закрыты.";
 }
 
 export function AcademyHubScreen() {
@@ -118,7 +133,23 @@ export function AcademyHubScreen() {
   const [sliceFeedback, setSliceFeedback] = useState<Record<string, string>>({});
   const backupFile = useRef<HTMLInputElement>(null);
   const checks = useMemo(() => sliceChecks(runtime.store), [runtime.store]);
-  const topics = useMemo(() => repeatTopics(model), [model]);
+  const topics = useMemo(() => repeatTopics(model, runtime.store), [model, runtime.store]);
+  const akoRows = useMemo(() => {
+    const task = practiceTasks("cash6-preflop-unopened", runtime.store).find((item) =>
+      item.id.endsWith(":mix:UTG:AKo"),
+    );
+    return task ? publishedRowsForTask(runtime.store, task) : [];
+  }, [runtime.store]);
+  const nowMs = Date.now();
+  const readyReviews = model.srs.filter(
+    (item) => Date.parse(item.dueAt) <= nowMs && studyReady(model, item.nodeId),
+  );
+  const waitingReviews = model.srs.filter(
+    (item) => Date.parse(item.dueAt) <= nowMs && !studyReady(model, item.nodeId),
+  );
+  const upcomingReviews = model.srs
+    .filter((item) => Date.parse(item.dueAt) > nowMs)
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
 
   useEffect(() => {
     void (async () => {
@@ -252,23 +283,28 @@ export function AcademyHubScreen() {
       setPotFeedback({ ok: false, detail: "Введите число (требуемое эквити)." });
       return;
     }
-    const ok = checkMathAnswer(potDrill, value);
+    const task = practiceTasks("foundations-pot-odds", runtime.store).find(
+      (item) => item.layer === "knowledge",
+    );
+    const checked = task ? gradeSliceAnswer(task, raw) : null;
+    const ok = checked?.ok ?? checkMathAnswer(potDrill, value);
     setPotAttempted(true);
     setPotFeedback({
       ok,
-      detail: ok
-        ? `Верно: ${potDrill.expected}. Записан слой knowledge. Узел не закрыт.`
-        : `Неверно. Ожидалось ${potDrill.expected}`,
+      detail: checked
+        ? ok
+          ? `${checked.explanationRu} Записан слой knowledge. Узел не закрыт.`
+          : checked.explanationRu
+        : ok
+          ? "Ответ совпал с существующей проверкой."
+          : "Ответ не совпал с существующей проверкой.",
     });
-    if (ok) {
-      const task = practiceTasks("foundations-pot-odds", runtime.store).find(
-        (item) => item.layer === "knowledge",
-      );
-      if (task) await persist(recordTaskSuccess(ensurePlayerModel(model), task, runtime.store));
-    } else {
+    if (ok && task) {
+      await persist(recordTaskSuccess(ensurePlayerModel(model), task, runtime.store));
+    } else if (!ok) {
       const next = noteMisconception(ensurePlayerModel(model), {
         id: "pot-odds-formula",
-        pattern: "pot-odds-wrong-number",
+        pattern: "Ошибка в проверке знания",
       });
       await persist(next);
     }
@@ -280,18 +316,23 @@ export function AcademyHubScreen() {
       setMixFeedback({ ok: false, detail: "Выберите хотя бы одно действие." });
       return;
     }
-    const ok = checkMixAwareness(mixDrill, mixSelected);
+    const mixTask = practiceTasks("cash6-preflop-unopened", runtime.store).find(
+      (task) => task.kind === "multi" && task.id.endsWith(":UTG:AKo"),
+    );
+    const checked = mixTask ? gradeSliceAnswer(mixTask, mixSelected.join(",")) : null;
+    const ok = checked?.ok ?? checkMixAwareness(mixDrill, mixSelected);
     setMixAttempted(true);
     setMixFeedback({
       ok,
-      detail: ok
-        ? `Верно: ${mixDrill.correctInMixActions.join(", ")}. Набор частот записан. Распознавание линии этим не закрыто.`
-        : `Неверно. В миксе: ${mixDrill.correctInMixActions.join(", ")}`,
+      detail: checked
+        ? ok
+          ? `${checked.explanationRu} Набор действий записан. Распознавание линии этим не закрыто.`
+          : checked.explanationRu
+        : ok
+          ? `Верно: ${mixDrill.correctInMixActions.join(", ")}.`
+          : `Неверно. В миксе: ${mixDrill.correctInMixActions.join(", ")}.`,
     });
     if (ok) {
-      const mixTask = practiceTasks("cash6-preflop-unopened", runtime.store).find(
-        (task) => task.kind === "multi" && task.id.endsWith(":UTG:AKo"),
-      );
       if (mixTask) {
         await persist(recordTaskSuccess(ensurePlayerModel(model), mixTask, runtime.store));
       } else {
@@ -314,7 +355,12 @@ export function AcademyHubScreen() {
       setFeedback({ ok: false, detail: "Введите число." });
       return;
     }
-    const ok = checkMathAnswer(drill, value);
+    const outsTask =
+      drill.kind === "math-outs"
+        ? practiceTasks("foundations-outs", runtime.store).find((item) => item.layer === "knowledge")
+        : undefined;
+    const checked = outsTask ? gradeSliceAnswer(outsTask, raw.trim().replace(",", ".")) : null;
+    const ok = checked?.ok ?? checkMathAnswer(drill, value);
     setAttempted(true);
     if (ok && drill.kind === "math-call-ev") {
       await persist(recordCheckpoint(ensurePlayerModel(model), `math:${drill.id}`));
@@ -329,13 +375,16 @@ export function AcademyHubScreen() {
     }
     setFeedback({
       ok,
-      detail: ok
-        ? drill.kind === "math-call-ev"
-          ? `Верно: ${drill.expected}. Это EV колла. Требуемое эквити не закрыто.`
-          : drill.kind === "math-outs"
-            ? `Верно: ${drill.expected}. Записан подсчёт аутсов. Фолд или колл из этого числа не следует.`
-            : `Верно: ${drill.expected}. Записан слой knowledge. Узел не закрыт.`
-        : `Неверно. Ожидалось ${drill.expected}`,
+      detail:
+        !ok && checked
+          ? checked.explanationRu
+          : ok
+            ? drill.kind === "math-call-ev"
+              ? `Верно: ${drill.expected}. Это EV колла. Требуемое эквити не закрыто.`
+              : drill.kind === "math-outs"
+                ? `Верно: ${drill.expected}. Записан подсчёт аутсов. Фолд или колл из этого числа не следует.`
+                : `Верно: ${drill.expected}. Записан слой knowledge. Узел не закрыт.`
+            : `Неверно. Ожидалось ${drill.expected}`,
     });
   }
 
@@ -369,19 +418,20 @@ export function AcademyHubScreen() {
   }, [records, runtime]);
 
   async function submitPractice(task: PracticeTask, answer: string) {
-    const ok = gradePractice(task, answer);
+    const checked = gradeSliceAnswer(task, answer);
     let next = ensurePlayerModel(model);
     const hadLayer = next.evidenceByNode[task.nodeId]?.layers.includes(task.layer) ?? false;
-    if (ok) {
+    if (checked.ok) {
       next = recordTaskSuccess(next, task, runtime.store);
     } else {
       next = noteMisconception(next, {
         id: `miss-${task.id}`,
-        pattern: `practice-miss-${task.layer}`,
+        pattern: misconceptionLabel(`practice-miss-${task.layer}`),
       });
     }
     await persist(next);
-    const committed = ok && !hadLayer && (next.evidenceByNode[task.nodeId]?.layers.includes(task.layer) ?? false);
+    const committed =
+      checked.ok && !hadLayer && (next.evidenceByNode[task.nodeId]?.layers.includes(task.layer) ?? false);
     const closed =
       committed &&
       isMastered(next, task.nodeId) &&
@@ -392,11 +442,13 @@ export function AcademyHubScreen() {
         next.appliedEvidenceIds ?? [],
       ) == null;
     setPracticeMsg(
-      ok
-        ? committed
-          ? `OK: записан слой ${task.layer}.${closed ? " Узел закрыт." : " Следующее задание — для недостающего слоя."}`
-          : `OK: проверка записана (${task.provenanceRu}). Слой ${task.layer} ещё не поставлен.`
-        : "Fail: этот ответ слой не подтверждает.",
+      checked.ok
+        ? `${checked.explanationRu} ${
+            committed
+              ? `записан слой ${task.layer}.${closed ? " Узел закрыт." : " Следующее задание — для недостающего слоя."}`
+              : `Проверка записана. Слой ${task.layer} ещё не поставлен.`
+          }`
+        : checked.explanationRu,
     );
   }
 
@@ -410,13 +462,16 @@ export function AcademyHubScreen() {
       setSrsMsg("Карточка уже не в сроке.");
       return;
     }
-    const ok = gradePractice(srsTask, answer);
-    const reviewed = reviewSrsItem(item, ok ? "pass" : "fail");
+    const checked = gradeSliceAnswer(srsTask, answer);
+    const reviewed = reviewSrsItem(item, checked.ok ? "pass" : "fail");
     let next = upsertSrs(ensurePlayerModel(model), reviewed);
-    if (ok) {
+    if (checked.ok) {
       next = recordTaskSuccess(next, srsTask, runtime.store);
     } else {
-      next = noteMisconception(next, { id: `srs-${srsNode}`, pattern: `srs-miss-${srsNode}` });
+      next = noteMisconception(next, {
+        id: `srs-${srsNode}`,
+        pattern: `Ошибка повторения: ${getNode(srsNode)?.titleRu ?? "учебный узел"}`,
+      });
     }
     await persist(next);
     const stillOpen = nextPracticeTask(
@@ -425,10 +480,11 @@ export function AcademyHubScreen() {
       runtime.store,
       next.appliedEvidenceIds ?? [],
     );
+    const when = formatReviewAt(reviewed.dueAt);
     setSrsMsg(
-      ok
-        ? `Зачтено (${srsTask.layer}). Следующее повторение: ${reviewed.dueAt}.${stillOpen ? " Узел не закрыт этим ответом." : ""}`
-        : "Не зачтено. Срок повторения обновлён.",
+      checked.ok
+        ? `${checked.explanationRu} Следующее повторение: ${when}.${stillOpen ? " Узел не закрыт этим ответом." : ""}`
+        : `${checked.explanationRu} Срок повторения обновлён: ${when}.`,
     );
     setSrsNode(null);
   }
@@ -474,23 +530,29 @@ export function AcademyHubScreen() {
       return;
     }
 
+    const plannedModel =
+      diagMode === "live"
+        ? result.gapNodeIds.reduce(
+            (current, gap) =>
+              upsertSrs(
+                current,
+                createSrsItem({
+                  id: `srs-${gap}`,
+                  nodeId: gap,
+                  skillLayer: cardLayer(gap),
+                }),
+              ),
+            next,
+          )
+        : model;
+    const first = buildNextStudyPlan(plannedModel).items[0];
+    const firstTitle = first ? (getNode(first.nodeId)?.titleRu ?? first.nodeId) : "нет открытого задания";
+    const summary = `${result.summary} Первое задание: ${firstTitle}.`;
     if (diagMode === "live") {
-      let withSrs = next;
-      for (const gap of result.gapNodeIds) {
-        withSrs = upsertSrs(
-          withSrs,
-          createSrsItem({
-            id: `srs-${gap}`,
-            nodeId: gap,
-            skillLayer: cardLayer(gap),
-          }),
-        );
-      }
-      await persist(withSrs);
-      setDiagMsg(result.summary);
-    } else {
-      setDiagMsg(result.summary);
+      if (plannedModel.diagnostic) plannedModel.diagnostic.summary = summary;
+      await persist(plannedModel);
     }
+    setDiagMsg(summary);
   }
 
   async function saveCopy() {
@@ -632,6 +694,7 @@ export function AcademyHubScreen() {
               <SliceExampleQuestion
                 key={task.id}
                 task={task}
+                rows={publishedRowsForTask(runtime.store, task)}
                 feedback={sliceFeedback[task.id] ?? null}
                 onGrade={(answer) => {
                   const result = gradeSliceAnswer(task, answer);
@@ -678,7 +741,7 @@ export function AcademyHubScreen() {
         </button>
         {diagMsg ? <p>{diagMsg}</p> : null}
         {model.diagnostic && diagMode === "live" ? (
-          <p className="academy-hub__note">В профиле: {model.diagnostic.summary}</p>
+          <p className="academy-hub__note">Диагностика сохранена в этом профиле.</p>
         ) : null}
         <ul>
           {plan.items.map((item) => (
@@ -695,7 +758,7 @@ export function AcademyHubScreen() {
         ) : null}
         <p data-testid="study-drill">
           {selectedStudy
-            ? `${getNode(selectedStudy)?.titleRu ?? selectedStudy}. Для закрытия нужны recognition и application. recognition ${selectedLayers.includes("recognition") ? "есть" : "нет"}, application ${selectedLayers.includes("application") ? "есть" : "нет"}.${activeTask ? ` Следующее: ${activeTask.layer}.` : " Следующего задания нет."}`
+            ? `${getNode(selectedStudy)?.titleRu ?? selectedStudy}. ${nodeStatusRu(model, selectedStudy, runtime.store)}${activeTask ? ` Следующее: ${activeTask.layer}.` : " Следующего задания нет."}`
             : "Выберите упражнение в плане."}
         </p>
         {selectedStudy && activeTask ? (
@@ -703,6 +766,7 @@ export function AcademyHubScreen() {
             <PracticeFields
               key={activeTask.id}
               task={activeTask}
+              rows={publishedRowsForTask(runtime.store, activeTask)}
               inputLabel="Ответ задания"
               buttonLabel="Проверить задание"
               onGrade={(answer) => void submitPractice(activeTask, answer)}
@@ -718,12 +782,12 @@ export function AcademyHubScreen() {
           </p>
         ) : null}
         {practiceMsg ? <p data-testid="practice-feedback">{practiceMsg}</p> : null}
-        <p>SRS due: {due.length}</p>
       </section>
 
       <section className="academy-hub__section">
         <h2>Упражнение: пот-оддсы</h2>
         <p>{potDrill.promptRu}</p>
+        <p className="academy-hub__note">{POT_ODDS_SHARE_NOTE}</p>
         <input
           type="text"
           inputMode="decimal"
@@ -736,9 +800,7 @@ export function AcademyHubScreen() {
           Проверить
         </button>
         <a href={drillCalculatorHash("odds")}>Калькулятор пот-оддсов с этим примером</a>
-        {potFeedback ? (
-          <p data-testid="pot-feedback">{potFeedback.ok ? "OK: " : "Fail: "}{potFeedback.detail}</p>
-        ) : null}
+        {potFeedback ? <p data-testid="pot-feedback">{potFeedback.detail}</p> : null}
       </section>
 
       <section className="academy-hub__section">
@@ -746,6 +808,7 @@ export function AcademyHubScreen() {
         {mixDrill ? (
           <>
             <p>{mixDrill.promptRu}</p>
+            <ChartRows rows={akoRows} />
             {(["fold", "check", "call", "raise"] as const).map((action) => (
               <label key={action} style={{ marginRight: "0.75rem" }}>
                 <input
@@ -754,15 +817,13 @@ export function AcademyHubScreen() {
                   disabled={mixAttempted}
                   onChange={() => toggleMix(action)}
                 />{" "}
-                {action}
+                {action === "fold" ? "фолд" : action === "check" ? "чек" : action === "call" ? "колл" : "рейз"}
               </label>
             ))}
             <button type="button" disabled={mixAttempted} onClick={() => void submitMix()}>
               Проверить микс
             </button>
-            {mixFeedback ? (
-              <p data-testid="mix-feedback">{mixFeedback.ok ? "OK: " : "Fail: "}{mixFeedback.detail}</p>
-            ) : null}
+            {mixFeedback ? <p data-testid="mix-feedback">{mixFeedback.detail}</p> : null}
           </>
         ) : (
           <p>Микс AKo недоступен в текущем датасете.</p>
@@ -843,7 +904,7 @@ export function AcademyHubScreen() {
         </button>
         <a href={drillCalculatorHash("outs")}>Калькулятор аутсов с этим примером</a>
         {outsFeedback ? (
-          <p data-testid="outs-feedback">{outsFeedback.ok ? "OK: " : "Fail: "}{outsFeedback.detail}</p>
+          <p data-testid="outs-feedback">{outsFeedback.detail}</p>
         ) : null}
       </section>
 
@@ -879,7 +940,7 @@ export function AcademyHubScreen() {
           В упражнении эквити 0.4. Поле калькулятора ждёт проценты, поэтому туда подставляется 40.
         </p>
         {callFeedback ? (
-          <p data-testid="call-feedback">{callFeedback.ok ? "OK: " : "Fail: "}{callFeedback.detail}</p>
+          <p data-testid="call-feedback">{callFeedback.detail}</p>
         ) : null}
       </section>
 
@@ -903,8 +964,24 @@ export function AcademyHubScreen() {
 
       <section className="academy-hub__section">
         <h2>Повторение</h2>
-        {due.length === 0 ? <p>Карточек к сроку нет.</p> : null}
-        {due.map((item) => (
+        <p data-testid="srs-schedule">
+          {model.srs.length === 0
+            ? "Сейчас сдавать нечего: повторение ещё не назначено."
+            : readyReviews.length === 0
+              ? `Сейчас сдавать нечего.${
+                  upcomingReviews[0]
+                    ? ` Ближайшее повторение: ${formatReviewAt(upcomingReviews[0].dueAt)} — ${getNode(upcomingReviews[0].nodeId)?.titleRu ?? upcomingReviews[0].nodeId}.`
+                    : ""
+                }`
+              : `Можно сдать карточек: ${readyReviews.length}.`}
+        </p>
+        {waitingReviews.map((item) => (
+          <p key={item.id}>
+            Повторение «{getNode(item.nodeId)?.titleRu ?? item.nodeId}» назначено на {formatReviewAt(item.dueAt)}.{" "}
+            {waitingCopy(model, item.nodeId)}
+          </p>
+        ))}
+        {readyReviews.map((item) => (
           <button
             key={item.id}
             type="button"
@@ -920,6 +997,7 @@ export function AcademyHubScreen() {
           <PracticeFields
             key={srsTask.id}
             task={srsTask}
+            rows={publishedRowsForTask(runtime.store, srsTask)}
             inputLabel="Ответ карточки"
             buttonLabel="Сдать карточку"
             onGrade={(answer) => void submitSrs(answer)}
@@ -934,10 +1012,10 @@ export function AcademyHubScreen() {
         <h2>Curriculum</h2>
         <ul>
           {CURRICULUM_V1.map((n) => {
-            const layers = model.evidenceByNode[n.id]?.layers ?? [];
             return (
               <li key={n.id} data-node={n.id} data-mastered={isMastered(model, n.id) ? "yes" : "no"}>
-                {n.titleRu} {isMastered(model, n.id) ? "✓" : layers.length > 0 ? layers.join(", ") : "·"}{" "}
+                {n.titleRu} {isMastered(model, n.id) ? "✓" : ""}{" "}
+                <span data-testid={`node-progress-${n.id}`}>{nodeStatusRu(model, n.id, runtime.store)}</span>{" "}
                 <button type="button" onClick={() => setSelectedStudy(n.id)}>
                   Открыть
                 </button>
@@ -951,7 +1029,7 @@ export function AcademyHubScreen() {
         <h2>Постфлоп-библиотека</h2>
         <p data-testid="postflop-coverage">
           {postflopSpots.length === 0
-            ? "Библиотека пуста: solver export не загружен (OD-1). Покрытие — это манифест, не весь постфлоп."
+            ? "Библиотека постфлопа пуста. Загруженного покрытия нет, и это не полный постфлоп."
             : `Спотов в библиотеке: ${postflopSpots.length}.`}
         </p>
         <ul>
@@ -978,7 +1056,7 @@ export function AcademyHubScreen() {
           monetary EV loss: {analytics.icmMonetaryEvLoss.total ?? "нет"} (
           {analytics.icmMonetaryEvLoss.samples}). Серии не складываются.
         </p>
-        <p data-testid="leak-gate">Утечки: {analytics.leakGate.blockedReason}.</p>
+        <p data-testid="leak-gate">Утечки: {studentFacingCode(analytics.leakGate.blockedReason)}.</p>
         <button
           type="button"
           onClick={() => {
@@ -1019,7 +1097,7 @@ export function AcademyHubScreen() {
       <section className="academy-hub__section">
         <h2>Baseline и exploit</h2>
         <p data-testid="exploit-panel">
-          Авто-рекомендация exploit: выключена ({exploit.reason}). Наблюдений: {exploit.observationCount}.
+          Авто-рекомендация exploit: выключена ({studentFacingCode(exploit.reason)}). Наблюдений: {exploit.observationCount}.
           Fold rate: {exploit.foldRate == null ? "нет" : exploit.foldRate.toFixed(2)}. Источник:{" "}
           {exploit.evidence.kind}.
         </p>
@@ -1028,8 +1106,8 @@ export function AcademyHubScreen() {
       <section className="academy-hub__section">
         <h2>Перенос и перепроверка</h2>
         <p data-testid="transfer-status">
-          Количественный transfer: {transfer.quantitative} ({transfer.reason}). Заметок: {transfer.noteCount}.
-          Расписание: {schedule.reason}.
+          Количественный перенос: {studentFacingCode(transfer.quantitative)} ({studentFacingCode(transfer.reason)}). Заметок: {transfer.noteCount}.
+          Расписание: {studentFacingCode(schedule.reason)}.
         </p>
         <label>
           Заметка о сессии
@@ -1048,21 +1126,35 @@ export function AcademyHubScreen() {
         {retentionText ? <p>{retentionText}</p> : null}
         {model.misconceptions && model.misconceptions.length > 0 ? (
           <p data-testid="misconceptions">
-            Ошибки паттерна: {model.misconceptions.map((item) => `${item.pattern}×${item.n}`).join(", ")}
+            Ошибки: {model.misconceptions.map((item) => `${misconceptionLabel(item.pattern)}×${item.n}`).join(", ")}
           </p>
         ) : null}
       </section>
 
       <p className="academy-hub__note">
-        Baseline label: educational-chart. Солверный эталон не утверждается без подтверждённого
-        provenance. OD-1…OD-12 открыты. Решения за столом пишутся в Academy до хода движка.
+        Baseline label: educational-chart. Солверный эталон не утверждается. Решения за столом
+        пишутся в Academy до хода движка.
       </p>
     </main>
   );
 }
 
+function ChartRows(props: { rows: { position: string; hand: string; actions: string[] }[] }) {
+  if (props.rows.length === 0) return null;
+  return (
+    <ul>
+      {props.rows.map((row) => (
+        <li key={`${row.position}-${row.hand}`} data-testid={`chart-row-${row.position}-${row.hand}`}>
+          {row.position}, {row.hand}: {row.actions.join(", ")}. Числовые частоты не показаны.
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function PracticeFields(props: {
   task: PracticeTask;
+  rows: { position: string; hand: string; actions: string[] }[];
   inputLabel: string;
   buttonLabel: string;
   onGrade: (answer: string) => void;
@@ -1076,6 +1168,10 @@ function PracticeFields(props: {
     <div data-practice-layer={props.task.layer}>
       <p>{props.task.checksRu}</p>
       <p>{props.task.promptRu}</p>
+      {props.task.id === "foundations-pot-odds:knowledge" ? (
+        <p className="academy-hub__note">{POT_ODDS_SHARE_NOTE}</p>
+      ) : null}
+      <ChartRows rows={props.rows} />
       {props.task.kind === "number" ? (
         <input
           type="text"
@@ -1153,6 +1249,7 @@ function DiagQuestion(props: {
 
 function SliceExampleQuestion(props: {
   task: PracticeTask;
+  rows: { position: string; hand: string; actions: string[] }[];
   feedback: string | null;
   onGrade: (answer: string) => void;
 }) {
@@ -1164,6 +1261,10 @@ function SliceExampleQuestion(props: {
   return (
     <div className="slice-question">
       <p>{props.task.promptRu}</p>
+      {props.task.id === "foundations-pot-odds:knowledge" ? (
+        <p className="academy-hub__note">{POT_ODDS_SHARE_NOTE}</p>
+      ) : null}
+      <ChartRows rows={props.rows} />
       {props.task.kind === "number" ? (
         <input
           aria-label={`Ответ ${props.task.id}`}

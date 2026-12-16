@@ -80,7 +80,8 @@ describe("проверка среза", () => {
   });
 
   it("берёт темы повторения из слоёв профиля", () => {
-    const empty = repeatTopics(emptyPlayerModel());
+    const chart = store();
+    const empty = repeatTopics(emptyPlayerModel(), chart);
     expect(empty.some((topic) => topic.nodeId === "foundations-outs")).toBe(true);
     expect(empty.find((topic) => topic.nodeId === "foundations-outs")?.reason).toMatch(/нет диапазона соперника/);
     let model = emptyPlayerModel();
@@ -96,7 +97,7 @@ describe("проверка среза", () => {
       layer: "application",
       success: true,
     });
-    const again = repeatTopics(model);
+    const again = repeatTopics(model, chart);
     expect(again.some((topic) => topic.nodeId === "foundations-pot-odds")).toBe(false);
     expect(again.some((topic) => topic.nodeId === "foundations-outs")).toBe(true);
   });

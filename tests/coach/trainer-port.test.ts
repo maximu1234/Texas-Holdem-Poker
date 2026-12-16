@@ -211,6 +211,8 @@ describe("TrainerPort смена уровня", () => {
       logLength: view.actions.length,
     });
     expect(beginner.recommendationRu).toMatch(/Модель предлагает/i);
+    expect(beginner.recommendationRu).toMatch(/не солверный эталон/);
+    expect(beginner.recommendationRu).not.toMatch(/\bGTO\b/);
 
     port.setLevel("advanced");
     const advanced = port.build({

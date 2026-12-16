@@ -23,7 +23,8 @@ describe("AcademyHubScreen drills / diagnostic", () => {
     fireEvent.change(screen.getByLabelText("Ответ пот-оддсы"), { target: { value: "0.99" } });
     fireEvent.click(screen.getByRole("button", { name: "Проверить" }));
     const failEl = await screen.findByTestId("pot-feedback");
-    expect(failEl.textContent ?? "").toMatch(/Fail|Неверно/);
+    expect(failEl.textContent ?? "").toMatch(/0\.3333333333333333/);
+    expect(failEl.textContent ?? "").toMatch(/доля от 0 до 1/);
 
     cleanup();
     render(<AcademyHubScreen />);
@@ -32,7 +33,7 @@ describe("AcademyHubScreen drills / diagnostic", () => {
     fireEvent.change(screen.getByLabelText("Ответ пот-оддсы"), { target: { value: expected } });
     fireEvent.click(screen.getByRole("button", { name: "Проверить" }));
     const okEl = await screen.findByTestId("pot-feedback");
-    expect(okEl.textContent ?? "").toMatch(/OK|Верно/);
+    expect(okEl.textContent ?? "").toMatch(/Записан слой knowledge/);
   });
 
   it("diagnostic without answers does not proceed", async () => {
@@ -44,9 +45,11 @@ describe("AcademyHubScreen drills / diagnostic", () => {
 
   it("shows an empty postflop library, blocked leaks, and an ICM result", async () => {
     render(<AcademyHubScreen />);
-    expect((await screen.findByTestId("postflop-coverage")).textContent).toMatch(/OD-1/);
-    expect(screen.getByTestId("leak-gate").textContent).toMatch(/od-5-unresolved/);
-    expect(screen.getByTestId("transfer-status").textContent).toMatch(/unavailable/);
+    expect((await screen.findByTestId("postflop-coverage")).textContent).toMatch(/Библиотека постфлопа пуста/);
+    expect(screen.getByTestId("postflop-coverage").textContent).not.toMatch(/OD-1/);
+    expect(screen.getByTestId("leak-gate").textContent).toMatch(/кластеры утечек не заданы/);
+    expect(screen.getByTestId("transfer-status").textContent).toMatch(/недоступен/);
+    expect(screen.getByTestId("transfer-status").textContent).not.toMatch(/od-12|od-11/);
     fireEvent.click(screen.getByRole("button", { name: "Посчитать ICM" }));
     expect((await screen.findByTestId("icm-result")).textContent).toMatch(/malmuth-harville-exact/);
     expect(screen.getByTestId("icm-result").textContent).toMatch(/85\.00/);

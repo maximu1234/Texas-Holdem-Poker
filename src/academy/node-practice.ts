@@ -163,6 +163,48 @@ function positiveActions(node: StrategyNode): string[] {
     .sort();
 }
 
+const LINE_OF_NODE: Record<string, string> = {
+  "cash6-preflop-unopened": "unopened",
+  "cash6-preflop-facing-open": "facing-open",
+  "cash6-preflop-facing-3bet": "facing-3bet",
+  "cash6-preflop-bb-option": "bb-option",
+};
+
+const ACTION_RU: Record<string, string> = {
+  fold: "фолд",
+  check: "чек",
+  call: "колл",
+  raise: "рейз",
+};
+
+export interface PublishedChartRow {
+  line: string;
+  position: string;
+  hand: string;
+  /** Action types with frequency above zero. Numeric frequencies are omitted. */
+  actions: string[];
+}
+
+/** The published row a mix or pure task already grades. No new hands. */
+export function publishedRowsForTask(store: StrategyStore, task: PracticeTask): PublishedChartRow[] {
+  const line = LINE_OF_NODE[task.nodeId];
+  if (!line) return [];
+  const mix = /:mix:([^:]+):([^:]+)$/.exec(task.id);
+  const pure = /:pure:[^:]+:([^:]+):([^:]+)$/.exec(task.id);
+  const spot = mix ?? pure;
+  if (!spot) return [];
+  const node = findChartNode(store, line, spot[1]!, spot[2]!);
+  if (!node) return [];
+  return [
+    {
+      line,
+      position: node.spot.heroPosition,
+      hand: node.handKey,
+      actions: positiveActions(node).map((action) => ACTION_RU[action] ?? action),
+    },
+  ];
+}
+
 function lineNodes(store: StrategyStore, line: string): StrategyNode[] {
   const dataset = store.get(EDUCATIONAL_6MAX_PREFLOP_ID);
   if (!dataset) return [];

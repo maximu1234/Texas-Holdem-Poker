@@ -1,5 +1,6 @@
 import type { DecisionRecord, DecisionSnapshot } from "../strategy/types.js";
 import type { StorageAdapter } from "./adapter.js";
+import { assertImportableBackup, sanitizeBackup } from "./backup.js";
 import {
   ACADEMY_SETTINGS_DEFAULT,
   emptyPlayerModel,
@@ -63,22 +64,23 @@ export class MemoryStorageAdapter implements StorageAdapter {
   }
 
   async exportBackup(): Promise<AcademyBackup> {
-    return {
+    const backup: AcademyBackup = {
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
       playerModel: this.model ?? emptyPlayerModel(),
       decisions: structuredClone(this.decisions),
       snapshots: structuredClone([...this.snapshots.values()]),
-      archives: this.stripSecretsFromArchives([...this.archives.values()]),
+      archives: structuredClone([...this.archives.values()]),
       settings: this.settings ?? ACADEMY_SETTINGS_DEFAULT,
     };
+    return sanitizeBackup(backup);
   }
 
   async importBackup(
     backup: AcademyBackup,
     mode: "merge" | "replace",
   ): Promise<{ imported: number; skipped: number }> {
-    assertR5SafeBackup(backup);
+    assertImportableBackup(backup);
     let imported = 0;
     let skipped = 0;
     if (mode === "replace") {
@@ -108,25 +110,6 @@ export class MemoryStorageAdapter implements StorageAdapter {
     return { imported, skipped };
   }
 
-  private stripSecretsFromArchives(entries: HandArchiveEntry[]): HandArchiveEntry[] {
-    return entries.map((e) => structuredClone(e));
-  }
 }
 
-export function assertR5SafeBackup(backup: AcademyBackup): void {
-  const blob = JSON.stringify(backup);
-  if (/"kind"\s*:\s*"showdown-view"/.test(blob) && /decisions/.test(blob)) {
-    // Showdown may appear only inside archive narrative summary fields — not in decisions.
-  }
-  for (const d of backup.decisions) {
-    const raw = JSON.stringify(d);
-    if (raw.includes("showdown-view") || raw.includes('"seed"')) {
-      throw new Error("R5: DecisionRecord export must not include Showdown or seeds");
-    }
-  }
-  for (const s of backup.snapshots) {
-    if (s.observation.kind !== "player-observation") {
-      throw new Error("R5: snapshot observation must be PlayerObservation");
-    }
-  }
-}
+export { assertR5SafeBackup } from "./backup.js";

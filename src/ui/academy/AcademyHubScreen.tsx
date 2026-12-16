@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { aggregateDecisions, attemptRegrade } from "../../academy/analytics.js";
 import { bootstrapAcademy } from "../../academy/bootstrap.js";
 import {
@@ -21,6 +21,8 @@ import { ensurePlayerModel, recordCheckpoint } from "../../academy/player-model.
 import { buildHandReplay, type HandReplay } from "../../academy/archive-replay.js";
 import { openStoredReview } from "../../academy/review-open.js";
 import { buildStudyPath } from "../../academy/study-path.js";
+import { gradeSliceAnswer, repeatTopics, sliceExamples } from "../../academy/slice-check.js";
+import { parseBackupText } from "../../persist/backup.js";
 import { nodeKnowledge } from "../../academy/node-knowledge.js";
 import {
   gradePractice,
@@ -112,6 +114,11 @@ export function AcademyHubScreen() {
   const [rangeTaskId, setRangeTaskId] = useState<string | null>(null);
   const [rangeSelected, setRangeSelected] = useState<string[]>([]);
   const [rangeFeedback, setRangeFeedback] = useState<string | null>(null);
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [sliceFeedback, setSliceFeedback] = useState<Record<string, string>>({});
+  const backupFile = useRef<HTMLInputElement>(null);
+  const examples = useMemo(() => sliceExamples(runtime.store), [runtime.store]);
+  const topics = useMemo(() => repeatTopics(model), [model]);
 
   useEffect(() => {
     void (async () => {
@@ -486,6 +493,34 @@ export function AcademyHubScreen() {
     }
   }
 
+  async function saveCopy() {
+    try {
+      const backup = await runtime.adapter.exportBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "academy-backup.json";
+      link.click();
+      URL.revokeObjectURL(url);
+      setBackupMsg("Копия сохранена в файл.");
+    } catch (error) {
+      setBackupMsg(error instanceof Error ? error.message : "Копию сохранить не удалось.");
+    }
+  }
+
+  async function restoreCopy(file: File) {
+    try {
+      const backup = parseBackupText(await file.text());
+      const result = await runtime.adapter.importBackup(backup, "merge");
+      setModel(ensurePlayerModel(await runtime.adapter.getPlayerModel()));
+      setRecords(await runtime.adapter.listDecisions());
+      setBackupMsg(`Копия возвращена. Новых решений: ${result.imported}. Уже были: ${result.skipped}.`);
+    } catch (error) {
+      setBackupMsg(error instanceof Error ? error.message : "Копию вернуть не удалось.");
+    }
+  }
+
   return (
     <main className="academy-hub">
       <h1>Personal Poker Academy</h1>
@@ -544,6 +579,64 @@ export function AcademyHubScreen() {
             ))}
           </article>
         ) : null}
+      </section>
+
+      <section className="academy-hub__section" data-testid="academy-backup">
+        <h2>Копия архива</h2>
+        <p className="academy-hub__note">
+          Это копия архива Academy на этом устройстве. Истории с покерных сайтов сюда не принимаются.
+        </p>
+        <button type="button" onClick={() => void saveCopy()}>
+          Сохранить копию
+        </button>
+        <button type="button" onClick={() => backupFile.current?.click()}>
+          Вернуть копию
+        </button>
+        <input
+          ref={backupFile}
+          data-testid="backup-file"
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void restoreCopy(file);
+          }}
+        />
+        {backupMsg ? (
+          <p role="alert" data-testid="backup-message">
+            {backupMsg}
+          </p>
+        ) : null}
+      </section>
+
+      <section className="academy-hub__section" data-testid="slice-check">
+        <h2>Проверка среза</h2>
+        <p className="academy-hub__note">
+          Сверка идёт по уже существующим примерам. Стол остаётся открытым. Mastery эта сверка не записывает.
+        </p>
+        <h3>Темы на повтор</h3>
+        {topics.length === 0 ? <p>Незакрытых узлов в профиле нет.</p> : null}
+        <ul>
+          {topics.map((topic) => (
+            <li key={topic.nodeId} data-testid={`slice-repeat-${topic.nodeId}`}>
+              <strong>{topic.titleRu}.</strong> {topic.reason}
+            </li>
+          ))}
+        </ul>
+        {examples.map((example) => (
+          <SliceExampleQuestion
+            key={example.task.id}
+            title={example.titleRu}
+            task={example.task}
+            feedback={sliceFeedback[example.task.id] ?? null}
+            onGrade={(answer) => {
+              const result = gradeSliceAnswer(example.task, answer);
+              setSliceFeedback((current) => ({ ...current, [example.task.id]: result.explanationRu }));
+            }}
+          />
+        ))}
       </section>
 
       <section className="academy-hub__section">
@@ -1054,6 +1147,66 @@ function DiagQuestion(props: {
   );
 }
 
+function SliceExampleQuestion(props: {
+  title: string;
+  task: PracticeTask;
+  feedback: string | null;
+  onGrade: (answer: string) => void;
+}) {
+  const [number, setNumber] = useState("");
+  const [choice, setChoice] = useState("");
+  const [multi, setMulti] = useState<string[]>([]);
+  const answer =
+    props.task.kind === "number" ? number : props.task.kind === "multi" ? multi.join(" ") : choice;
+  return (
+    <div>
+      <h3>{props.title}</h3>
+      <p>{props.task.promptRu}</p>
+      {props.task.kind === "number" ? (
+        <input
+          aria-label={`Ответ проверки ${props.title}`}
+          value={number}
+          onChange={(event) => setNumber(event.target.value)}
+        />
+      ) : props.task.kind === "multi" ? (
+        props.task.choices?.map((option) => (
+          <label key={option.id}>
+            <input
+              type="checkbox"
+              name={`slice-${props.task.id}`}
+              checked={multi.includes(option.id)}
+              onChange={() =>
+                setMulti((current) =>
+                  current.includes(option.id)
+                    ? current.filter((item) => item !== option.id)
+                    : [...current, option.id],
+                )
+              }
+            />{" "}
+            {option.labelRu}
+          </label>
+        ))
+      ) : (
+        props.task.choices?.map((option) => (
+          <label key={option.id}>
+            <input
+              type="radio"
+              name={`slice-${props.task.id}`}
+              checked={choice === option.id}
+              onChange={() => setChoice(option.id)}
+            />{" "}
+            {option.labelRu}
+          </label>
+        ))
+      )}
+      <button type="button" onClick={() => props.onGrade(answer)}>
+        Сверить {props.title}
+      </button>
+      {props.feedback ? <p data-testid={`slice-feedback-${props.task.id}`}>{props.feedback}</p> : null}
+    </div>
+  );
+}
+
 function ArchiveFrames(props: {
   replay: HandReplay | null;
   viewFrame: number | null;
@@ -1079,6 +1232,7 @@ function ArchiveFrames(props: {
         ))}
       </div>
       {props.replay.missingNeighborsRu ? <p>{props.replay.missingNeighborsRu}</p> : null}
+      {props.replay.potRecordRu ? <p data-testid="pot-record">{props.replay.potRecordRu}</p> : null}
       {props.replay.showdownRu ? <p>{props.replay.showdownRu}</p> : null}
       {shown ? (
         <article className="archive-frame" data-testid="archive-view" data-frame={shown.frame}>

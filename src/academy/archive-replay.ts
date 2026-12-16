@@ -53,6 +53,8 @@ export interface HandReplay {
   missingNeighborsRu: string | null;
   /** Saved showdown text, when the archive has it. Never a substitute frame. */
   showdownRu: string | null;
+  /** Set when a later saved pot is smaller. The earlier pot is left as stored. */
+  potRecordRu: string | null;
 }
 
 /**
@@ -86,7 +88,20 @@ export function buildHandReplay(input: {
     showdownRu: showdown
       ? `В архиве есть итог (${showdown.phase}, банк ${showdown.potTotal}). Это не кадр решения и в оценку не входит.`
       : null,
+    potRecordRu: potRecordRu(frames),
   };
+}
+
+function potRecordRu(frames: readonly ReplayFrame[]): string | null {
+  const ordered = [...frames].sort((a, b) => a.frame - b.frame);
+  for (let index = 1; index < ordered.length; index += 1) {
+    const earlier = ordered[index - 1]!;
+    const later = ordered[index]!;
+    if (later.pot < earlier.pot) {
+      return `Банк кадра ${earlier.frame} равен ${earlier.pot}, банк кадра ${later.frame} равен ${later.pot}. Меньший поздний банк не подставляется в более ранний кадр.`;
+    }
+  }
+  return null;
 }
 
 function describeFrame(observation: PlayerObservation, graded: boolean): ReplayFrame {

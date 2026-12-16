@@ -1,0 +1,85 @@
+import { CURRICULUM_V1, getNode, isMastered } from "./curriculum.js";
+import { gradePractice, masteryBlockReason, practiceTasks, type PracticeTask } from "./node-practice.js";
+import type { PlayerModel } from "../persist/types.js";
+import type { StrategyStore } from "../strategy/store.js";
+
+export interface SliceExample {
+  nodeId: string;
+  titleRu: string;
+  task: PracticeTask;
+}
+
+export interface SliceAnswer {
+  ok: boolean;
+  explanationRu: string;
+  /** Passing a check does not write recognition, application, or any other layer. */
+  writesMastery: false;
+  /** The table stays available while this check is on screen. */
+  blocksTable: false;
+}
+
+export interface RepeatTopic {
+  nodeId: string;
+  titleRu: string;
+  reason: string;
+}
+
+/** One existing example task for every current curriculum node. */
+export function sliceExamples(store: StrategyStore): SliceExample[] {
+  const examples: SliceExample[] = [];
+  for (const node of CURRICULUM_V1) {
+    const task = practiceTasks(node.id, store)[0];
+    if (!task) continue;
+    examples.push({ nodeId: node.id, titleRu: node.titleRu, task });
+  }
+  return examples;
+}
+
+/**
+ * Grade an existing task with the same checker the node already uses.
+ * The returned text points at that task's own expected value. Nothing is stored.
+ */
+export function gradeSliceAnswer(task: PracticeTask, answer: string): SliceAnswer {
+  const ok = gradePractice(task, answer);
+  return {
+    ok,
+    explanationRu: ok ? "Ответ совпал с существующей проверкой." : explainSliceMiss(task),
+    writesMastery: false,
+    blocksTable: false,
+  };
+}
+
+/** Unmastered nodes, read from the stored layers. A finished node is absent. */
+export function repeatTopics(model: PlayerModel): RepeatTopic[] {
+  return CURRICULUM_V1.filter((node) => !isMastered(model, node.id)).map((node) => ({
+    nodeId: node.id,
+    titleRu: node.titleRu,
+    reason: openReason(model, node.id),
+  }));
+}
+
+export function explainSliceMiss(task: PracticeTask): string {
+  if (task.kind === "number" && task.expectedNumber != null) {
+    return `${task.checksRu} Та же проверка даёт ${formatExpected(task.expectedNumber)}.`;
+  }
+  if (task.kind === "choice") {
+    const label = task.choices?.find((choice) => choice.id === task.expectedChoice)?.labelRu ?? task.expectedChoice;
+    return `${task.checksRu} Та же проверка выбирает: ${label}.`;
+  }
+  const set = (task.expectedChoices ?? []).join(", ");
+  return `${task.checksRu} В набор входят: ${set}. Числовые частоты эта проверка не спрашивает.`;
+}
+
+function formatExpected(value: number): string {
+  if (Number.isInteger(value)) return String(value);
+  return String(value);
+}
+
+function openReason(model: PlayerModel, nodeId: string): string {
+  const block = masteryBlockReason(nodeId);
+  if (block) return block;
+  const layers = model.evidenceByNode[nodeId]?.layers ?? [];
+  if (layers.length === 0) return "В профиле нет recognition и application.";
+  const title = getNode(nodeId)?.titleRu ?? nodeId;
+  return `${title}: в профиле есть ${layers.join(", ")}. Для закрытия нужны recognition и application.`;
+}

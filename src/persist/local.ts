@@ -1,6 +1,7 @@
 import type { DecisionRecord, DecisionSnapshot } from "../strategy/types.js";
 import type { StorageAdapter } from "./adapter.js";
-import { assertR5SafeBackup, MemoryStorageAdapter } from "./memory.js";
+import { assertImportableBackup, sanitizeBackup } from "./backup.js";
+import { MemoryStorageAdapter } from "./memory.js";
 import {
   ACADEMY_SETTINGS_DEFAULT,
   emptyPlayerModel,
@@ -121,7 +122,7 @@ export class LocalStorageAdapter implements StorageAdapter {
       return copy;
     });
     const snapMap = readJson<Record<string, DecisionSnapshot>>("snapshots") ?? {};
-    return {
+    return sanitizeBackup({
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
       playerModel: (await this.getPlayerModel()) ?? emptyPlayerModel(),
@@ -129,11 +130,11 @@ export class LocalStorageAdapter implements StorageAdapter {
       snapshots: Object.values(snapMap),
       archives: await this.listArchives(),
       settings: (await this.getSettings()) ?? ACADEMY_SETTINGS_DEFAULT,
-    };
+    });
   }
 
   async importBackup(backup: AcademyBackup, mode: "merge" | "replace") {
-    assertR5SafeBackup(backup);
+    assertImportableBackup(backup);
     if (this.#useFallback()) return this.#fallback.importBackup(backup, mode);
     if (mode === "replace") {
       writeJson("decisions", []);

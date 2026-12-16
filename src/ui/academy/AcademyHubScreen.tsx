@@ -21,7 +21,7 @@ import { ensurePlayerModel, recordCheckpoint } from "../../academy/player-model.
 import { buildHandReplay, type HandReplay } from "../../academy/archive-replay.js";
 import { openStoredReview } from "../../academy/review-open.js";
 import { buildStudyPath } from "../../academy/study-path.js";
-import { gradeSliceAnswer, repeatTopics, sliceExamples } from "../../academy/slice-check.js";
+import { gradeSliceAnswer, repeatTopics, sliceChecks } from "../../academy/slice-check.js";
 import { parseBackupText } from "../../persist/backup.js";
 import { nodeKnowledge } from "../../academy/node-knowledge.js";
 import {
@@ -117,7 +117,7 @@ export function AcademyHubScreen() {
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
   const [sliceFeedback, setSliceFeedback] = useState<Record<string, string>>({});
   const backupFile = useRef<HTMLInputElement>(null);
-  const examples = useMemo(() => sliceExamples(runtime.store), [runtime.store]);
+  const checks = useMemo(() => sliceChecks(runtime.store), [runtime.store]);
   const topics = useMemo(() => repeatTopics(model), [model]);
 
   useEffect(() => {
@@ -614,7 +614,7 @@ export function AcademyHubScreen() {
       <section className="academy-hub__section" data-testid="slice-check">
         <h2>Проверка среза</h2>
         <p className="academy-hub__note">
-          Сверка идёт по уже существующим примерам. Стол остаётся открытым. Mastery эта сверка не записывает.
+          Сверка идёт по всем уже существующим заданиям узлов. Стол остаётся открытым. Mastery эта сверка не записывает.
         </p>
         <h3>Темы на повтор</h3>
         {topics.length === 0 ? <p>Незакрытых узлов в профиле нет.</p> : null}
@@ -625,17 +625,21 @@ export function AcademyHubScreen() {
             </li>
           ))}
         </ul>
-        {examples.map((example) => (
-          <SliceExampleQuestion
-            key={example.task.id}
-            title={example.titleRu}
-            task={example.task}
-            feedback={sliceFeedback[example.task.id] ?? null}
-            onGrade={(answer) => {
-              const result = gradeSliceAnswer(example.task, answer);
-              setSliceFeedback((current) => ({ ...current, [example.task.id]: result.explanationRu }));
-            }}
-          />
+        {checks.map((node) => (
+          <div key={node.nodeId}>
+            <h3>{node.titleRu}</h3>
+            {node.tasks.map((task) => (
+              <SliceExampleQuestion
+                key={task.id}
+                task={task}
+                feedback={sliceFeedback[task.id] ?? null}
+                onGrade={(answer) => {
+                  const result = gradeSliceAnswer(task, answer);
+                  setSliceFeedback((current) => ({ ...current, [task.id]: result.explanationRu }));
+                }}
+              />
+            ))}
+          </div>
         ))}
       </section>
 
@@ -1148,7 +1152,6 @@ function DiagQuestion(props: {
 }
 
 function SliceExampleQuestion(props: {
-  title: string;
   task: PracticeTask;
   feedback: string | null;
   onGrade: (answer: string) => void;
@@ -1159,12 +1162,11 @@ function SliceExampleQuestion(props: {
   const answer =
     props.task.kind === "number" ? number : props.task.kind === "multi" ? multi.join(" ") : choice;
   return (
-    <div>
-      <h3>{props.title}</h3>
+    <div className="slice-question">
       <p>{props.task.promptRu}</p>
       {props.task.kind === "number" ? (
         <input
-          aria-label={`Ответ проверки ${props.title}`}
+          aria-label={`Ответ ${props.task.id}`}
           value={number}
           onChange={(event) => setNumber(event.target.value)}
         />
@@ -1174,6 +1176,7 @@ function SliceExampleQuestion(props: {
             <input
               type="checkbox"
               name={`slice-${props.task.id}`}
+              aria-label={`Сверка ${props.task.id}: ${option.labelRu}`}
               checked={multi.includes(option.id)}
               onChange={() =>
                 setMulti((current) =>
@@ -1192,6 +1195,7 @@ function SliceExampleQuestion(props: {
             <input
               type="radio"
               name={`slice-${props.task.id}`}
+              aria-label={`Сверка ${props.task.id}: ${option.labelRu}`}
               checked={choice === option.id}
               onChange={() => setChoice(option.id)}
             />{" "}
@@ -1199,8 +1203,8 @@ function SliceExampleQuestion(props: {
           </label>
         ))
       )}
-      <button type="button" onClick={() => props.onGrade(answer)}>
-        Сверить {props.title}
+      <button type="button" aria-label={`Сверить ${props.task.id}`} onClick={() => props.onGrade(answer)}>
+        Сверить
       </button>
       {props.feedback ? <p data-testid={`slice-feedback-${props.task.id}`}>{props.feedback}</p> : null}
     </div>

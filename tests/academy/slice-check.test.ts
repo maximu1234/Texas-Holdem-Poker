@@ -5,7 +5,7 @@ import { potOdds } from "../../src/math/odds.js";
 import { parseCards } from "../../src/domain/card.js";
 import { applyLayerEvidence } from "../../src/academy/player-model.js";
 import { practiceTasks } from "../../src/academy/node-practice.js";
-import { explainSliceMiss, gradeSliceAnswer, repeatTopics, sliceExamples } from "../../src/academy/slice-check.js";
+import { explainSliceMiss, gradeSliceAnswer, repeatTopics, sliceChecks, sliceExamples } from "../../src/academy/slice-check.js";
 import { emptyPlayerModel } from "../../src/persist/types.js";
 import { buildEducational6maxPreflopDataset } from "../../src/strategy/datasets/educational-6max-preflop.js";
 import { StrategyStore } from "../../src/strategy/store.js";
@@ -17,10 +17,45 @@ function store(): StrategyStore {
 }
 
 describe("проверка среза", () => {
-  it("сверяет существующие примеры всех узлов и не пишет mastery", () => {
+  it("сверяет все существующие задания узлов и не пишет mastery", () => {
     const chart = store();
+    const checks = sliceChecks(chart);
+    expect(checks.map((item) => item.nodeId)).toEqual(CURRICULUM_V1.map((node) => node.id));
+    for (const node of checks) {
+      expect(node.tasks.map((task) => task.id)).toEqual(practiceTasks(node.nodeId, chart).map((task) => task.id));
+    }
     const examples = sliceExamples(chart);
-    expect(examples.map((item) => item.nodeId)).toEqual(CURRICULUM_V1.map((node) => node.id));
+    expect(examples).toHaveLength(checks.reduce((sum, node) => sum + node.tasks.length, 0));
+    expect(checks.find((node) => node.nodeId === "foundations-outs")?.tasks.map((task) => task.layer)).toEqual([
+      "knowledge",
+      "recognition",
+    ]);
+    expect(checks.find((node) => node.nodeId === "mtt-icm-basics")?.tasks.map((task) => task.layer)).toEqual([
+      "knowledge",
+      "recognition",
+      "application",
+    ]);
+    expect(checks.find((node) => node.nodeId === "mtt-bubble")?.tasks.map((task) => task.layer)).toEqual([
+      "recognition",
+      "application",
+    ]);
+    expect(checks.find((node) => node.nodeId === "mtt-final-table")?.tasks.map((task) => task.layer)).toEqual([
+      "recognition",
+      "application",
+    ]);
+    const unopened = checks.find((node) => node.nodeId === "cash6-preflop-unopened");
+    expect(unopened?.tasks.some((task) => task.id.endsWith(":line"))).toBe(true);
+    expect(unopened?.tasks.some((task) => task.id.includes(":pure:"))).toBe(true);
+    expect(unopened?.tasks.some((task) => task.id.includes(":mix:"))).toBe(true);
+    const mix = unopened?.tasks.find((task) => task.kind === "multi");
+    expect(mix).toBeTruthy();
+    const mixWrong = gradeSliceAnswer(mix!, "fold");
+    expect(mixWrong.ok).toBe(false);
+    expect(mixWrong.writesMastery).toBe(false);
+    expect(mixWrong.explanationRu).toContain((mix!.expectedChoices ?? []).join(", "));
+    expect(mixWrong.explanationRu).not.toMatch(/0\.\d+/);
+    expect(gradeSliceAnswer(mix!, (mix!.expectedChoices ?? []).slice().sort().join(",")).ok).toBe(true);
+
     const pot = examples.find((item) => item.nodeId === "foundations-pot-odds")!;
     const expected = potOdds(100, 50).requiredEquity;
     expect(pot.task.expectedNumber).toBe(expected);

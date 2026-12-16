@@ -24,15 +24,25 @@ export interface RepeatTopic {
   reason: string;
 }
 
-/** One existing example task for every current curriculum node. */
+export interface SliceNodeChecks {
+  nodeId: string;
+  titleRu: string;
+  tasks: PracticeTask[];
+}
+
+/** Every existing task of every current node. Nothing is added when a node has no task. */
+export function sliceChecks(store: StrategyStore): SliceNodeChecks[] {
+  return CURRICULUM_V1.flatMap((node) => {
+    const tasks = practiceTasks(node.id, store);
+    return tasks.length === 0 ? [] : [{ nodeId: node.id, titleRu: node.titleRu, tasks }];
+  });
+}
+
+/** Flat list of those same tasks, for screens that render one control per task. */
 export function sliceExamples(store: StrategyStore): SliceExample[] {
-  const examples: SliceExample[] = [];
-  for (const node of CURRICULUM_V1) {
-    const task = practiceTasks(node.id, store)[0];
-    if (!task) continue;
-    examples.push({ nodeId: node.id, titleRu: node.titleRu, task });
-  }
-  return examples;
+  return sliceChecks(store).flatMap((node) =>
+    node.tasks.map((task) => ({ nodeId: node.nodeId, titleRu: node.titleRu, task })),
+  );
 }
 
 /**

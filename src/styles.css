@@ -1422,8 +1422,23 @@ footer { margin-top: 1.2rem; }
   margin: 0;
   padding-left: 1.1rem;
 }
+.slice-question input:not([type="radio"]):not([type="checkbox"]) {
+  display: block;
+  width: min(100%, 16rem);
+  margin: 0.35rem 0;
+}
+.slice-question button { margin-bottom: 0.8rem; }
+.reference {
+  width: min(100%, 52rem);
+  margin: 0 auto;
+  padding: 1.25rem 1rem 2rem;
+}
+.reference ol, .reference dl { margin: 0.4rem 0 1rem; }
+.reference dt { font-weight: 650; margin-top: 0.7rem; }
+.reference dd { margin: 0.15rem 0 0; }
 @media (max-width: 720px) {
-  .academy-hub { padding: 0.75rem 0.5rem 1.5rem; }
+  .academy-hub, .reference { padding: 0.75rem 0.5rem 1.5rem; }
   .archive-stacks { grid-template-columns: 1fr; }
   .frame-switch button { min-height: 2.4rem; }
+  .slice-question button { width: 100%; }
 }

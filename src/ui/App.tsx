@@ -8,6 +8,7 @@ import { OutsCalculator } from "./calculators/OutsCalculator.js";
 import { PotCalculator } from "./calculators/PotCalculator.js";
 import { RangeAnalyzer } from "./calculators/RangeAnalyzer.js";
 import { AcademyHubScreen } from "./academy/AcademyHubScreen.js";
+import { ReferenceScreen } from "./reference/ReferenceScreen.js";
 
 export const TOOLS = [
   { id: "equity", label: "Эквити" },
@@ -19,13 +20,14 @@ export const TOOLS = [
 ] as const;
 
 export type ToolId = (typeof TOOLS)[number]["id"];
-type ScreenId = ToolId | "table" | "bots" | "trainer";
+type ScreenId = ToolId | "table" | "bots" | "trainer" | "reference";
 
 function readScreen(): ScreenId {
   const id = window.location.hash.replace(/^#/, "").split("?")[0] ?? "";
   if (id === "table") return "table";
   if (id === "bots") return "bots";
   if (id === "trainer") return "trainer";
+  if (id === "reference") return "reference";
   return TOOLS.some((tool) => tool.id === id) ? (id as ToolId) : "equity";
 }
 
@@ -50,7 +52,9 @@ export function App() {
           {tool === "table" || tool === "bots"
             ? "Учебный стол"
             : tool === "trainer"
-              ? "Personal Poker Academy"
+            ? "Personal Poker Academy"
+            : tool === "reference"
+              ? "Справочник"
               : "Учебные калькуляторы"}
         </p>
         <nav aria-label="Разделы">
@@ -69,6 +73,13 @@ export function App() {
             }}
           >
             Academy
+          </a>
+          <a
+            href="#reference"
+            aria-current={tool === "reference" ? "page" : undefined}
+            onClick={() => setTool("reference")}
+          >
+            Справочник
           </a>
           {TOOLS.map((item) => (
             <a
@@ -95,6 +106,7 @@ export function App() {
       {tool === "outs" ? <OutsCalculator /> : null}
       {tool === "ev" ? <EvCalculator /> : null}
       {tool === "range" ? <RangeAnalyzer /> : null}
+      {tool === "reference" ? <ReferenceScreen /> : null}
       <footer>
         <p>
           {tool === "table"

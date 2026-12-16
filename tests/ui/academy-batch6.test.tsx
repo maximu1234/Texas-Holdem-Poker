@@ -34,13 +34,13 @@ describe("Batch 6: копия, проверка среза и стол", () => {
     setAcademyAdapterForTests(adapter);
     render(<AcademyHubScreen />);
     expect((await screen.findByTestId("slice-repeat-foundations-outs")).textContent).toMatch(/диапазона соперника/);
-    const answer = screen.getByLabelText("Ответ проверки Пот-оддсы и требуемое эквити");
+    const answer = screen.getByLabelText("Ответ foundations-pot-odds:knowledge");
     fireEvent.change(answer, { target: { value: "0" } });
-    fireEvent.click(screen.getByRole("button", { name: "Сверить Пот-оддсы и требуемое эквити" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сверить foundations-pot-odds:knowledge" }));
     const feedback = await screen.findByTestId("slice-feedback-foundations-pot-odds:knowledge");
     expect(feedback.textContent).toContain(String(potOdds(100, 50).requiredEquity));
     fireEvent.change(answer, { target: { value: String(potOdds(100, 50).requiredEquity) } });
-    fireEvent.click(screen.getByRole("button", { name: "Сверить Пот-оддсы и требуемое эквити" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сверить foundations-pot-odds:knowledge" }));
     expect(screen.getByTestId("slice-feedback-foundations-pot-odds:knowledge").textContent).toMatch(/совпал/);
     expect(await adapter.getPlayerModel()).toBeNull();
     expect(document.querySelector('[data-node="foundations-pot-odds"]')?.getAttribute("data-mastered")).toBe("no");

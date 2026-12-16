@@ -8,7 +8,9 @@ import {
 } from "../../src/academy/table-bridge.js";
 import { seededRandomSource } from "../../src/domain/random.js";
 import { MemoryStorageAdapter } from "../../src/persist/memory.js";
+import { BotSession } from "../../src/ui/table/bot-session.js";
 import { BotTableScreen } from "../../src/ui/table/BotTableScreen.js";
+import { HeadsUpTable } from "../../src/ui/table/session.js";
 import { TableScreen } from "../../src/ui/table/TableScreen.js";
 
 let adapter: MemoryStorageAdapter;
@@ -72,5 +74,29 @@ describe("стол → Academy persistence", () => {
     const decisions = await adapter.listDecisions();
     expect(new Set(decisions.map((record) => record.id)).size).toBe(2);
     expect(decisions.every((record) => record.source === "table")).toBe(true);
+  });
+
+  it("HeadsUpTable всегда отдаёт PlayerObservation, не null", () => {
+    const table = new HeadsUpTable(seededRandomSource(4));
+    const observation = table.observationForTrainer();
+    expect(observation.kind).toBe("player-observation");
+  });
+
+  it("без наблюдения BotTableScreen не пишет DecisionRecord и всё равно делает ход", async () => {
+    const user = userEvent.setup();
+    const original = BotSession.prototype.observationForTrainer;
+    BotSession.prototype.observationForTrainer = () => null;
+    try {
+      render(<BotTableScreen />);
+      await user.selectOptions(screen.getByDisplayValue("Учебный"), "heads-up");
+      await user.click(screen.getByRole("button", { name: "Начать" }));
+      await user.click(await screen.findByRole("button", { name: "Фолд" }));
+      await waitFor(() => {
+        expect(screen.getByTestId("bot-sync").getAttribute("data-status")).toBe("between");
+      });
+      expect(await adapter.listDecisions()).toHaveLength(0);
+    } finally {
+      BotSession.prototype.observationForTrainer = original;
+    }
   });
 });

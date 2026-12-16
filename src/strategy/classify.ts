@@ -1,4 +1,5 @@
 import type { ObservedLogEntry, PlayerObservation } from "../observation/types.js";
+import { applyPostflopLibrary, type PostflopLibrary } from "./postflop.js";
 import { normalizePosition } from "./position.js";
 import type {
   PermittedDecisionConfig,
@@ -142,7 +143,8 @@ function heroIpOop(
 }
 
 /**
- * Structural PostflopLine only — lineTag left empty until A6.
+ * Structural PostflopLine. lineTag stays empty until applyPostflopLibrary
+ * matches a tag declared by a dataset coverage map.
  */
 export function buildPostflopLine(view: PlayerObservation): PostflopLine {
   const potType = derivePotType(view);
@@ -209,6 +211,7 @@ function effectiveStack(
 export function classifySpotKey(
   view: PlayerObservation,
   config: PermittedDecisionConfig,
+  library: PostflopLibrary | null = null,
 ): SpotKey {
   if (view.kind !== "player-observation") {
     throw new Error("classifySpotKey принимает только PlayerObservation");
@@ -224,8 +227,15 @@ export function classifySpotKey(
   );
   if (pos.ambiguous) unknownFlags.push("position-ambiguous");
 
-  const line: SpotKey["line"] =
+  let line: SpotKey["line"] =
     view.street === "preflop" ? classifyPreflopLine(view) : buildPostflopLine(view);
+  let boardKey: string | undefined;
+  if (view.street !== "preflop" && library && isPostflopLine(line)) {
+    const applied = applyPostflopLibrary(view, line, library);
+    line = applied.line;
+    boardKey = applied.boardKey;
+    unknownFlags.push(...applied.unknownFlags);
+  }
 
   const eff = effectiveStack(view, config.format);
 
@@ -247,8 +257,10 @@ export function classifySpotKey(
     effectiveStackMethod: eff.effectiveStackMethod,
     actionHistoryKey: serializeActionHistory(view),
     rakeModelId: config.rakeModelId ?? null,
-    anteBb: null,
-    tournamentContextId: null,
+    anteBb:
+      view.ante != null && view.bigBlind > 0 ? view.ante / view.bigBlind : null,
+    tournamentContextId: config.tournamentContextId ?? null,
+    boardKey,
     board:
       view.street === "preflop"
         ? undefined

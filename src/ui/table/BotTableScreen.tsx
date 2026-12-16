@@ -385,17 +385,21 @@ export function BotTableScreen() {
     const handKey = session.handKey();
     const obs = session.observationForTrainer();
     const seatCount = snap.seats.length;
-    void recordTableHeroDecision(
-      {
-        observation: obs,
-        heroAction: action,
-        handKey,
-        seatCount,
-      },
-      {
-        format: seatCount <= 2 ? "hu-cash" : seatCount <= 6 ? "6max-cash" : "9max-cash",
-      },
-    ).catch(() => {});
+    // Academy accepts only a real pre-action observation. A missing one is skipped;
+    // the engine action below still runs, and a rejected write does not block it.
+    if (obs != null) {
+      void recordTableHeroDecision(
+        {
+          observation: obs,
+          heroAction: action,
+          handKey,
+          seatCount,
+        },
+        {
+          format: seatCount <= 2 ? "hu-cash" : seatCount <= 6 ? "6max-cash" : "9max-cash",
+        },
+      ).catch(() => {});
+    }
     run();
     refresh();
   }

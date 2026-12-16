@@ -40,4 +40,14 @@ describe("AcademyHubScreen drills / diagnostic", () => {
     fireEvent.click(screen.getByRole("button", { name: "Сдать диагностику" }));
     expect((await screen.findByText(/Ответьте хотя бы/)).textContent).toMatch(/Ответьте/);
   });
+
+  it("shows an empty postflop library, blocked leaks, and an ICM result", async () => {
+    render(<AcademyHubScreen />);
+    expect((await screen.findByTestId("postflop-coverage")).textContent).toMatch(/OD-1/);
+    expect(screen.getByTestId("leak-gate").textContent).toMatch(/od-5-unresolved/);
+    expect(screen.getByTestId("transfer-status").textContent).toMatch(/unavailable/);
+    fireEvent.click(screen.getByRole("button", { name: "Посчитать ICM" }));
+    expect((await screen.findByTestId("icm-result")).textContent).toMatch(/malmuth-harville-exact/);
+    expect(screen.getByTestId("icm-result").textContent).toMatch(/85\.00/);
+  });
 });

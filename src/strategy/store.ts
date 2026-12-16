@@ -26,6 +26,9 @@ function spotFingerprint(spot: SpotKey): string {
     line,
     spot.effectiveStackMethod,
     spot.effectiveStackBb == null ? "na" : String(Math.round(spot.effectiveStackBb)),
+    spot.boardKey ?? "",
+    spot.anteBb == null ? "" : `ante:${spot.anteBb}`,
+    spot.tournamentContextId ?? "",
   ].join("|");
 }
 
@@ -68,6 +71,12 @@ export class StrategyStore {
   ): StrategyLookupResult {
     if (spot.unknownFlags.includes("position-ambiguous")) {
       return { kind: "miss", reason: "unknown-required-field", detail: "position-ambiguous" };
+    }
+    if (spot.unknownFlags.includes("line-tag-outside-library")) {
+      return { kind: "miss", reason: "unknown-required-field", detail: "line-tag-outside-library" };
+    }
+    if (spot.unknownFlags.includes("board-policy-conflict")) {
+      return { kind: "miss", reason: "unknown-required-field", detail: "board-policy-conflict" };
     }
 
     const order =

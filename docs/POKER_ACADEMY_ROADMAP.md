@@ -615,6 +615,18 @@ Identical intent to SPEC §19 / ARCHITECTURE references. Status: **unresolved**.
 
 ---
 
+## Implementation note
+
+This note does not close OD-1…OD-12 and does not change their meaning.
+
+A6–A10 are wired into the Academy loop with the blocking decisions left open:
+
+- A6 classifies only line tags listed on a dataset `postflopCoverage`, using declared board policy `suit-isomorphism-v1` or exact board. No solver library is shipped (OD-1). Cash postflop import rejects any objective other than `chip-ev`.
+- A7 aggregates DecisionRecords in separate `grading.method` lanes. Chip EV loss is not mixed with ICM monetary EV loss. Leaks are not emitted while OD-5 is null. Regrade does not run while OD-9 is null.
+- A8 adds optional `HandConfig.ante` (omitted ante leaves cash hands unchanged), exact Malmuth–Harville ICM up to 9 players, and separate chip / ICM displays. PKO returns `not-ready`. MTT chip-ev and icm-monetary datasets stay different objectives.
+- A9 can describe personal-stats evidence and will not auto-recommend while OD-5 is open. Population priors require caller provenance. Nothing is labeled solver-gto from this layer.
+- A10 stores wrong-answer patterns without mastery layers, keeps quantitative transfer unavailable (OD-12), and does not schedule retention exams while OD-11 intervals are unset. No LLM path.
+
 ## Document control
 
 - Phase acceptance requires updating this ROADMAP and keeping SPEC/ARCHITECTURE aligned on shared types and OD list.

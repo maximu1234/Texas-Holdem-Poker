@@ -30,6 +30,8 @@ export interface LeakCluster {
   reliabilityBand: "high" | "medium" | "low" | "insufficient";
   provenanceLane: "solver" | "heuristic" | "mixed" | "ungraded";
   datasetVersions: string[];
+  /** Set only when a leak is allowed to drive study. Unused while OD-5 is open. */
+  studyNodeId?: string;
 }
 
 export interface SrsItem {
@@ -81,6 +83,10 @@ export interface PlayerModel {
   >;
   /** Idempotency keys for evidence events (decision:/drill:/diag:…). */
   appliedEvidenceIds?: string[];
+  /** Wrong-answer patterns. Not mastery evidence. */
+  misconceptions?: { id: string; pattern: string; n: number; updatedAt: string }[];
+  /** Manual notes. Context only — not quantitative transfer. */
+  sessionNotes?: { at: string; text: string }[];
 }
 
 export interface AcademySettings {
@@ -140,5 +146,7 @@ export function emptyPlayerModel(): PlayerModel {
     masteredNodeIds: [],
     evidenceByNode: {},
     appliedEvidenceIds: [],
+    misconceptions: [],
+    sessionNotes: [],
   };
 }

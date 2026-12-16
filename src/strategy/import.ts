@@ -62,6 +62,21 @@ export function validateAndBuildDataset(payload: ImportPayload): ImportValidatio
   if (m.objective !== m.provenance.objective) {
     errors.push("manifest.objective ≠ provenance.objective");
   }
+  if (m.postflopCoverage) {
+    if (!m.format.endsWith("-mtt") && m.objective !== "chip-ev") {
+      errors.push("cash postflop library accepts chip-ev only");
+    }
+    if (
+      m.format.endsWith("-mtt") &&
+      m.objective !== "chip-ev" &&
+      m.objective !== "icm-monetary"
+    ) {
+      errors.push("MTT postflop library accepts chip-ev or icm-monetary, not a combined objective");
+    }
+    if (m.postflopCoverage.lineTags.length === 0) {
+      errors.push("postflop coverage lists no lineTags");
+    }
+  }
   if (!m.provenance.licenseNote.trim()) errors.push("licenseNote required");
   if (!m.provenance.contentHash) errors.push("provenance.contentHash required");
 
@@ -97,6 +112,18 @@ export function validateAndBuildDataset(payload: ImportPayload): ImportValidatio
     validateMix(n.mix, `nodes[${i}]`, errors);
     if (n.spot.format !== m.format) errors.push(`nodes[${i}]: format mismatch`);
     if (n.spot.objective !== m.objective) errors.push(`nodes[${i}]: objective mismatch`);
+    if (m.postflopCoverage && n.spot.street !== "preflop") {
+      if (typeof n.spot.line === "string") {
+        errors.push(`nodes[${i}]: postflop node needs PostflopLine`);
+      } else if (!m.postflopCoverage.lineTags.includes(n.spot.line.lineTag)) {
+        errors.push(`nodes[${i}]: lineTag outside postflop coverage`);
+      } else if (
+        m.postflopCoverage.boardPolicy !== "none" &&
+        (n.spot.boardKey == null || n.spot.boardKey === "")
+      ) {
+        errors.push(`nodes[${i}]: boardKey required by board policy ${m.postflopCoverage.boardPolicy}`);
+      }
+    }
     const key = nodeKey(n.spot, n.handKey);
     if (nodes.has(key)) errors.push(`duplicate node ${key}`);
     const node: StrategyNode = {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { aggregateDecisions, attemptRegrade } from "../../academy/analytics.js";
 import { bootstrapAcademy } from "../../academy/bootstrap.js";
 import {
   checkMathAnswer,
@@ -8,10 +9,22 @@ import {
   type MixAwarenessDrill,
 } from "../../academy/drills.js";
 import { runDiagnostic } from "../../academy/diagnostic.js";
+import { exploitFromDecisions } from "../../academy/exploit.js";
+import { separateEconomicDisplays } from "../../academy/mtt.js";
 import { buildNextStudyPlan } from "../../academy/next-study.js";
 import { CURRICULUM_V1, getNode, isMastered } from "../../academy/curriculum.js";
 import { createSrsItem, dueSrsItems, upsertSrs } from "../../academy/srs.js";
 import { applyLayerEvidence, ensurePlayerModel } from "../../academy/player-model.js";
+import {
+  addSessionNote,
+  noteMisconception,
+  recordRetentionAnswer,
+  reassessmentSchedule,
+  transferReport,
+} from "../../academy/teaching.js";
+import { icmEquities } from "../../math/icm.js";
+import { coverageMap, postflopPracticeSpots } from "../../strategy/postflop.js";
+import type { DecisionRecord } from "../../strategy/types.js";
 import {
   ACADEMY_SETTINGS_DEFAULT,
   emptyPlayerModel,
@@ -42,11 +55,19 @@ export function AcademyHubScreen() {
   });
   const [diagMode, setDiagMode] = useState<"live" | "demo">("live");
   const [diagMsg, setDiagMsg] = useState<string | null>(null);
+  const [records, setRecords] = useState<DecisionRecord[]>([]);
+  const [icmStacks, setIcmStacks] = useState("70, 30");
+  const [icmPayouts, setIcmPayouts] = useState("100, 50");
+  const [icmText, setIcmText] = useState<string | null>(null);
+  const [noteText, setNoteText] = useState("");
+  const [regradeText, setRegradeText] = useState<string | null>(null);
+  const [retentionText, setRetentionText] = useState<string | null>(null);
 
   useEffect(() => {
     void (async () => {
       const existing = await runtime.adapter.getPlayerModel();
       setModel(ensurePlayerModel(existing));
+      setRecords(await runtime.adapter.listDecisions());
       const settings = (await runtime.adapter.getSettings()) ?? ACADEMY_SETTINGS_DEFAULT;
       await runtime.adapter.saveSettings(settings);
       const ds = runtime.store.get(runtime.educationalDatasetId);
@@ -68,10 +89,53 @@ export function AcademyHubScreen() {
 
   const plan = useMemo(() => buildNextStudyPlan(model), [model]);
   const due = useMemo(() => dueSrsItems(model), [model]);
+  const analytics = useMemo(() => aggregateDecisions(records), [records]);
+  const exploit = useMemo(() => exploitFromDecisions(records), [records]);
+  const coverage = useMemo(() => coverageMap(runtime.store), [runtime.store]);
+  const postflopSpots = useMemo(() => postflopPracticeSpots(runtime.store), [runtime.store]);
+  const transfer = transferReport(model);
+  const schedule = reassessmentSchedule();
 
   async function persist(next: PlayerModel) {
     setModel(next);
     await runtime.adapter.savePlayerModel(next);
+  }
+
+  function showIcm() {
+    const stacks = icmStacks.split(/[,\s]+/).map(Number).filter((n) => Number.isFinite(n));
+    const payouts = icmPayouts.split(/[,\s]+/).map(Number).filter((n) => Number.isFinite(n));
+    const result = icmEquities(stacks, payouts);
+    if (!("method" in result)) {
+      setIcmText(result.reason);
+      return;
+    }
+    const shown = separateEconomicDisplays({
+      chipEv: null,
+      icmMonetaryEv: result.equities[0] ?? null,
+    });
+    setIcmText(
+      `${result.method}: ${result.equities.map((n) => n.toFixed(2)).join(", ")}. ` +
+        `Сумма не с chip EV (combined=${String(shown.combined)}).`,
+    );
+  }
+
+  async function saveNote() {
+    const next = addSessionNote(ensurePlayerModel(model), noteText);
+    setNoteText("");
+    await persist(next);
+  }
+
+  async function submitRetention() {
+    const raw = potAnswer.trim().replace(",", ".");
+    const value = Number(raw);
+    const ok = Number.isFinite(value) && checkMathAnswer(potDrill, value);
+    const next = recordRetentionAnswer(ensurePlayerModel(model), {
+      evidenceId: `retention:${potDrill.id}:${ok ? "pass" : "fail"}`,
+      nodeId: "foundations-pot-odds",
+      correct: ok,
+    });
+    setRetentionText(ok ? "Перепроверка зачтена как retention." : "Перепроверка не зачтена.");
+    await persist(next);
   }
 
   async function submitPotOdds() {
@@ -94,6 +158,12 @@ export function AcademyHubScreen() {
         nodeId: "foundations-pot-odds",
         layer: "knowledge",
         success: true,
+      });
+      await persist(next);
+    } else {
+      const next = noteMisconception(ensurePlayerModel(model), {
+        id: "pot-odds-formula",
+        pattern: "pot-odds-wrong-number",
       });
       await persist(next);
     }
@@ -285,6 +355,112 @@ export function AcademyHubScreen() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="academy-hub__section">
+        <h2>Постфлоп-библиотека</h2>
+        <p data-testid="postflop-coverage">
+          {postflopSpots.length === 0
+            ? "Библиотека пуста: solver export не загружен (OD-1). Покрытие — это манифест, не весь постфлоп."
+            : `Спотов в библиотеке: ${postflopSpots.length}.`}
+        </p>
+        <ul>
+          {coverage.map((entry) => (
+            <li key={entry.datasetId}>
+              {entry.datasetId} · {entry.qualityLabel} · {entry.objective}
+              {entry.postflop ? ` · lineTags ${entry.postflop.lineTags.join(", ")}` : ""}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="academy-hub__section">
+        <h2>Аналитика</h2>
+        <p data-testid="analytics-lanes">
+          Полосы:{" "}
+          {analytics.lanes.length === 0
+            ? "пока нет решений"
+            : analytics.lanes.map((lane) => `${lane.method} n=${lane.n}`).join("; ")}
+          . Общая точность без подписи не считается.
+        </p>
+        <p>
+          Chip EV loss: {analytics.chipEvLoss.total ?? "нет"} ({analytics.chipEvLoss.samples}). ICM
+          monetary EV loss: {analytics.icmMonetaryEvLoss.total ?? "нет"} (
+          {analytics.icmMonetaryEvLoss.samples}). Серии не складываются.
+        </p>
+        <p data-testid="leak-gate">Утечки: {analytics.leakGate.blockedReason}.</p>
+        <button
+          type="button"
+          onClick={() => {
+            const result = attemptRegrade();
+            setRegradeText(result.applied ? "применено" : result.reason);
+          }}
+        >
+          Пересчитать оценки
+        </button>
+        {regradeText ? <p>{regradeText}</p> : null}
+      </section>
+
+      <section className="academy-hub__section">
+        <h2>ICM</h2>
+        <label>
+          Стеки
+          <input
+            aria-label="Стеки ICM"
+            value={icmStacks}
+            onChange={(event) => setIcmStacks(event.target.value)}
+          />
+        </label>
+        <label>
+          Выплаты
+          <input
+            aria-label="Выплаты ICM"
+            value={icmPayouts}
+            onChange={(event) => setIcmPayouts(event.target.value)}
+          />
+        </label>
+        <button type="button" onClick={showIcm}>
+          Посчитать ICM
+        </button>
+        {icmText ? <p data-testid="icm-result">{icmText}</p> : null}
+        <p className="academy-hub__note">PKO не готов. Кэш-стол эту формулу не использует.</p>
+      </section>
+
+      <section className="academy-hub__section">
+        <h2>Baseline и exploit</h2>
+        <p data-testid="exploit-panel">
+          Авто-рекомендация exploit: выключена ({exploit.reason}). Наблюдений: {exploit.observationCount}.
+          Fold rate: {exploit.foldRate == null ? "нет" : exploit.foldRate.toFixed(2)}. Источник:{" "}
+          {exploit.evidence.kind}.
+        </p>
+      </section>
+
+      <section className="academy-hub__section">
+        <h2>Перенос и перепроверка</h2>
+        <p data-testid="transfer-status">
+          Количественный transfer: {transfer.quantitative} ({transfer.reason}). Заметок: {transfer.noteCount}.
+          Расписание: {schedule.reason}.
+        </p>
+        <label>
+          Заметка о сессии
+          <input
+            aria-label="Заметка о сессии"
+            value={noteText}
+            onChange={(event) => setNoteText(event.target.value)}
+          />
+        </label>
+        <button type="button" onClick={() => void saveNote()}>
+          Сохранить заметку
+        </button>
+        <button type="button" onClick={() => void submitRetention()}>
+          Перепроверка пот-оддсов
+        </button>
+        {retentionText ? <p>{retentionText}</p> : null}
+        {model.misconceptions && model.misconceptions.length > 0 ? (
+          <p data-testid="misconceptions">
+            Ошибки паттерна: {model.misconceptions.map((item) => `${item.pattern}×${item.n}`).join(", ")}
+          </p>
+        ) : null}
       </section>
 
       <p className="academy-hub__note">

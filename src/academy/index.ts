@@ -8,3 +8,7 @@ export * from "./learning-loop.js";
 export * from "./review.js";
 export * from "./bootstrap.js";
 export * from "./table-bridge.js";
+export * from "./analytics.js";
+export * from "./exploit.js";
+export * from "./teaching.js";
+export * from "./mtt.js";

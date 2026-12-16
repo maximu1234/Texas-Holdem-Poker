@@ -71,6 +71,8 @@ export interface HandConfig {
   button: number;
   smallBlind: number;
   bigBlind: number;
+  /** Dead chips posted by every seat before blinds. Omit or 0 for cash. */
+  ante?: number;
   random?: RandomSource;
 }
 
@@ -87,6 +89,7 @@ export class Hand {
   readonly #button: number;
   readonly #smallBlind: number;
   readonly #bigBlind: number;
+  readonly #ante: number;
   readonly #log: ActionLogEntry[] = [];
   #board: Card[] = [];
   #pot = 0;
@@ -119,9 +122,16 @@ export class Hand {
     this.#button = config.button;
     this.#smallBlind = config.smallBlind;
     this.#bigBlind = config.bigBlind;
+    this.#ante = config.ante ?? 0;
+    if (!Number.isInteger(this.#ante) || this.#ante < 0) {
+      throw new Error("Анти должно быть целым и не меньше 0");
+    }
     this.#lastFullRaiseSize = config.bigBlind;
     this.#deck = Deck.shuffled(config.random);
     this.#holes = this.#players.map(() => []);
+    if (this.#ante > 0) {
+      for (let seat = 0; seat < count; seat += 1) this.#postDead(seat, this.#ante);
+    }
     this.#postBlind(this.#smallBlindSeat(), this.#smallBlind);
     this.#postBlind(this.#bigBlindSeat(), this.#bigBlind);
     this.#currentBet = Math.max(...this.#players.map((player) => player.streetBet));
@@ -142,6 +152,10 @@ export class Hand {
 
   street(): Street {
     return this.#street;
+  }
+
+  ante(): number {
+    return this.#ante;
   }
 
   pot(): number {
@@ -226,6 +240,7 @@ export class Hand {
       button: this.#button,
       smallBlind: this.#smallBlind,
       bigBlind: this.#bigBlind,
+      ...(this.#ante > 0 ? { ante: this.#ante } : {}),
       actor: frame.actor,
       pot: frame.pot,
       toCall: player.folded ? 0 : Math.max(0, frame.currentBet - player.streetBet),
@@ -542,6 +557,17 @@ export class Hand {
 
   #postBlind(seat: number, amount: number): void {
     this.#commit(seat, Math.min(amount, this.#player(seat).stack));
+  }
+
+  /** Ante is dead money: it enters the pot and does not create a street bet. */
+  #postDead(seat: number, amount: number): void {
+    const player = this.#player(seat);
+    const paid = Math.min(amount, player.stack);
+    if (paid <= 0) return;
+    player.stack -= paid;
+    player.contributed += paid;
+    this.#pot += paid;
+    if (player.stack === 0) player.allIn = true;
   }
 
   #toCall(seat: number): number {

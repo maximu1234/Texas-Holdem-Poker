@@ -10,6 +10,7 @@ import {
 } from "../strategy/grade.js";
 import { handKeyFromObservation, heroComboId, heroHandClass } from "../strategy/hand-key.js";
 import { assertNoGtoClaimUnlessSolverGto } from "../strategy/provenance.js";
+import { libraryFromStore } from "../strategy/postflop.js";
 import { buildDecisionSnapshot, readSnapshotObservation } from "../strategy/snapshot.js";
 import type { StrategyStore } from "../strategy/store.js";
 import type {
@@ -59,6 +60,7 @@ export function academyAdvise(input: {
 }): AcademyAdviceBundle {
   const snapshot = buildDecisionSnapshot(input.observation, input.config, {
     handArchiveId: input.handArchiveId,
+    library: libraryFromStore(input.store, input.config),
   });
   const view = readSnapshotObservation(snapshot);
   const handKey = handKeyFromObservation(view);

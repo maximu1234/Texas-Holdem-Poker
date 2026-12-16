@@ -62,6 +62,8 @@ export interface PlayerObservation {
   button: number;
   smallBlind: number;
   bigBlind: number;
+  /** Chip ante posted this hand. Absent when the hand has no ante (cash default). */
+  ante?: number;
   actor: number | null;
   pot: number;
   toCall: number;

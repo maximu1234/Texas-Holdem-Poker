@@ -11,7 +11,7 @@ const MIN_N_FOR_ESTIMATE = 3;
 
 export type EvidenceKindLayer = Extract<
   SkillLayer,
-  "knowledge" | "recognition" | "application" | "application-timed"
+  "knowledge" | "recognition" | "application" | "application-timed" | "retention"
 >;
 
 /**
@@ -127,5 +127,7 @@ export function curriculumNodeHint(record: DecisionRecord): string {
 export function ensurePlayerModel(model: PlayerModel | null): PlayerModel {
   const m = model ?? emptyPlayerModel();
   ensureEvidenceIds(m);
+  if (!m.misconceptions) m.misconceptions = [];
+  if (!m.sessionNotes) m.sessionNotes = [];
   return m;
 }

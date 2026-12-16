@@ -30,6 +30,11 @@ export function buildNextStudyPlan(
     push(gap, "diagnostic gap");
   }
 
+  for (const leak of model.leaks) {
+    if (leak.reliabilityBand === "insufficient" || !leak.studyNodeId) continue;
+    push(leak.studyNodeId, `leak ${leak.id}`);
+  }
+
   const ready = availableNodes(model);
   // Interleave by track.
   const byTrack = new Map<string, typeof ready>();

@@ -150,6 +150,20 @@ export interface DatasetManifest {
     lines: PreflopLine[];
     actionsDeclared: string[];
   };
+  /**
+   * Present only for a bounded postflop library (A6 cash chip-EV, or A8 MTT
+   * chip-ev / icm-monetary). Tags outside this list do not match.
+   */
+  postflopCoverage?: PostflopLibraryCoverage;
+}
+
+export type BoardIsomorphismPolicy = "exact-board" | "suit-isomorphism-v1" | "none";
+
+export interface PostflopLibraryCoverage {
+  lineTags: string[];
+  potTypes: Exclude<PotType, "unopened">[];
+  streets: Array<"flop" | "turn" | "river">;
+  boardPolicy: BoardIsomorphismPolicy;
 }
 
 export interface PermittedDecisionConfig {
@@ -159,6 +173,8 @@ export interface PermittedDecisionConfig {
   rakeModelId?: string | null;
   adviceMode?: "immediate" | "decide-first" | "facts-only";
   adviceLevel?: "beginner" | "intermediate" | "advanced";
+  /** Set by an MTT session when a tournament context exists. Cash leaves this unset. */
+  tournamentContextId?: string | null;
 }
 
 export interface DecisionSnapshot {

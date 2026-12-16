@@ -7,6 +7,7 @@ export * from "./snapshot.js";
 export * from "./grade.js";
 export * from "./store.js";
 export * from "./import.js";
+export * from "./postflop.js";
 export * from "./hand-key.js";
 export {
   buildEducational6maxPreflopDataset,

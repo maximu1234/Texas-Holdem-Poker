@@ -1,5 +1,6 @@
 import type { PlayerObservation, ShowdownView } from "../observation/types.js";
 import { classifySpotKey } from "./classify.js";
+import type { PostflopLibrary } from "./postflop.js";
 import {
   DECISION_SNAPSHOT_SCHEMA,
   type DecisionSnapshot,
@@ -20,14 +21,20 @@ function newSnapshotId(): string {
 export function buildDecisionSnapshot(
   observation: PlayerObservation,
   permittedConfig: PermittedDecisionConfig,
-  options?: { handArchiveId?: string; frame?: number; id?: string; createdAt?: string },
+  options?: {
+    handArchiveId?: string;
+    frame?: number;
+    id?: string;
+    createdAt?: string;
+    library?: PostflopLibrary | null;
+  },
 ): DecisionSnapshot {
   assertPlayerObservation(observation);
   const frame = options?.frame ?? observation.frame;
   if (frame !== observation.frame) {
     throw new Error("frame cursor must match observation.frame (R5)");
   }
-  const spot = classifySpotKey(observation, permittedConfig);
+  const spot = classifySpotKey(observation, permittedConfig, options?.library ?? null);
   return {
     kind: "decision-snapshot",
     id: options?.id ?? newSnapshotId(),

@@ -65,6 +65,36 @@ export const CURRICULUM_V1: CurriculumNode[] = [
     masteryPolicyId: MASTERY_POLICY_OD11,
     datasetIds: [EDUCATIONAL_6MAX_PREFLOP_ID],
   },
+  {
+    id: "mtt-icm-basics",
+    trackId: "mtt",
+    titleRu: "ICM: денежное эквити отдельно от chip EV",
+    objectives: ["Считать ICM на маленьком поле", "Не складывать chip EV и ICM"],
+    prerequisites: ["foundations-pot-odds"],
+    practiceSetIds: ["drill-icm-tiny"],
+    masteryPolicyId: MASTERY_POLICY_OD11,
+    datasetIds: [],
+  },
+  {
+    id: "mtt-bubble",
+    trackId: "mtt",
+    titleRu: "Бабл",
+    objectives: ["Отличать стадию бабла от кэш-решения"],
+    prerequisites: ["mtt-icm-basics"],
+    practiceSetIds: [],
+    masteryPolicyId: MASTERY_POLICY_OD11,
+    datasetIds: [],
+  },
+  {
+    id: "mtt-final-table",
+    trackId: "mtt",
+    titleRu: "Финальный стол",
+    objectives: ["Держать ICM monetary и chip EV разными целями"],
+    prerequisites: ["mtt-bubble"],
+    practiceSetIds: [],
+    masteryPolicyId: MASTERY_POLICY_OD11,
+    datasetIds: [],
+  },
 ];
 
 const REQUIRED_LAYERS: SkillLayer[] = ["recognition", "application"];

@@ -13,8 +13,9 @@ import { comboHandKey } from "../strategy/canonical.js";
 import { handKeyFromObservation, heroComboId, heroHandClass } from "../strategy/hand-key.js";
 import { assertNoGtoClaimUnlessSolverGto } from "../strategy/provenance.js";
 import { libraryFromStore } from "../strategy/postflop.js";
-import { PILOT_COVERAGE } from "../strategy/postflop-library/pilot.js";
-import { resolveLearningBaseline, type LearningResolution } from "./strategy-source.js";
+import { PILOT_COVERAGE, PILOT_DATASET_VERSION } from "../strategy/postflop-library/pilot.js";
+import { publishedHuRoute, resolveLearningBaseline, type LearningResolution } from "./strategy-source.js";
+import { buildHuPreflopDataset, HU_PREFLOP_ID, HU_PREFLOP_VERSION } from "../strategy/datasets/hu-preflop-shelf1.js";
 import { buildDecisionSnapshot, readSnapshotObservation } from "../strategy/snapshot.js";
 import type { StrategyStore } from "../strategy/store.js";
 import type {
@@ -56,10 +57,10 @@ function legalSpecs(view: PlayerObservation): LegalActionSpec[] {
 }
 
 function libraryFor(store: StrategyStore, config: PermittedDecisionConfig) {
-  return (
-    libraryFromStore(store, config) ??
-    (config.format === "hu-cash" && !config.datasetVersion ? PILOT_COVERAGE : null)
-  );
+  const pilot =
+    config.format === "hu-cash" &&
+    (!config.datasetVersion || config.datasetVersion === PILOT_DATASET_VERSION);
+  return libraryFromStore(store, config) ?? (pilot ? PILOT_COVERAGE : null);
 }
 
 function snapshotFor(input: {
@@ -86,6 +87,32 @@ export function academyAdvise(input: {
   const view = readSnapshotObservation(snapshot);
   const handKey =
     snapshot.spot.street === "preflop" ? handKeyFromObservation(view) : comboHandKey(view.holeCards);
+  const route = publishedHuRoute(snapshot.spot, input.config);
+  if (route === "hu-preflop") {
+    if (!input.store.get(HU_PREFLOP_ID, HU_PREFLOP_VERSION)) {
+      input.store.publish(buildHuPreflopDataset());
+    }
+    return finishAdvice({
+      snapshot,
+      lookup: input.store.getBaseline(snapshot.spot, handKey, [HU_PREFLOP_ID], HU_PREFLOP_VERSION),
+      libraryBound: true,
+      datasetVersion: HU_PREFLOP_VERSION,
+      context: input.context,
+      config: input.config,
+      heroAction: input.heroAction,
+    });
+  }
+  if (route === "hu-postflop") {
+    return finishAdvice({
+      snapshot,
+      lookup: { kind: "miss", reason: "no-dataset", detail: "not-in-browser-store" },
+      libraryBound: true,
+      datasetVersion: PILOT_DATASET_VERSION,
+      context: input.context,
+      config: input.config,
+      heroAction: input.heroAction,
+    });
+  }
   const lookup = input.store.getBaseline(
     snapshot.spot,
     handKey,
@@ -197,16 +224,22 @@ function finishAdvice(input: {
       .filter((action) => action.frequency > 0)
       .map((action) => `${action.type} ${action.frequency}`)
       .join(", ");
+    const mapped =
+      sizeMapStatus !== "unmapped" && gradingPreview?.grade === "mixed-ok"
+        ? "Действие входит в опубликованный ряд: mixed-ok. Это не оптимальность и не точный эталон. "
+        : sizeMapStatus === "unmapped"
+          ? "Узел найден. Этого размера в ряду нет, оценка не выставлена. Это не ошибка и не отсутствие стратегии узла. "
+          : "";
     bundle.explanationRu = {
       ...bundle.explanationRu,
-      summary: `Солверное приближение, версия ${baseline.provenance.datasetVersion}. ${actions}. EV в узле нет.`,
+      summary: `Солверное приближение, версия ${baseline.provenance.datasetVersion}. ${actions}. ${mapped}EV в узле нет. Сходимость не заявлена.`,
       recommendation: null,
     };
     bundle.recommended = null;
   } else if (input.libraryBound && lookup.kind === "miss") {
     bundle.explanationRu = {
       ...bundle.explanationRu,
-      summary: `Библиотека не покрывает этот спот (${lookup.reason}${lookup.detail ? `, ${lookup.detail}` : ""}). Частоты не подставлены.`,
+      summary: `Библиотека не покрывает этот спот (${lookup.reason}${lookup.detail ? `, ${lookup.detail}` : ""}). Частоты не подставлены. Отсутствие стратегии не делает действие ошибкой.`,
       recommendation: null,
     };
     bundle.recommended = null;
@@ -236,6 +269,11 @@ export interface ProcessDecisionInput {
 }
 
 const processedKeys = new Set<string>();
+
+/** Stable record id for a decision key. The hand id is one exact field, not a substring. */
+export function decisionRecordId(dedupeKey: string): string {
+  return `dec-${dedupeKey.replace(/[^a-zA-Z0-9._:-]/g, "_")}`;
+}
 
 /** Test helper / reset between hands in long sessions if needed. */
 export function clearProcessedDecisionKeys(): void {
@@ -295,7 +333,7 @@ export async function processDecision(input: ProcessDecisionInput): Promise<{
   }
 
   // Also skip if adapter already has this record id.
-  const recordId = `dec-${dedupeKey.replace(/[^a-zA-Z0-9._:-]/g, "_")}`;
+  const recordId = decisionRecordId(dedupeKey);
   const existing = (await input.adapter.listDecisions()).some((d) => d.id === recordId);
   if (existing) {
     processedKeys.add(dedupeKey);

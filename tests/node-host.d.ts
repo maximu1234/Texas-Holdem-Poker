@@ -2,7 +2,7 @@ declare module "node:http" {
   export interface IncomingMessage extends AsyncIterable<Uint8Array> {
     method?: string;
     url?: string;
-    headers: { origin?: string | string[] };
+    headers: { origin?: string | string[]; host?: string };
     socket: { remoteAddress?: string };
   }
   export interface ServerResponse {

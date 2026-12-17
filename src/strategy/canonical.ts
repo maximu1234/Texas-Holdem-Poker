@@ -1,4 +1,4 @@
-import type { Card } from "../domain/card.js";
+import { parseCard, type Card } from "../domain/card.js";
 import type { PlayerObservation } from "../observation/types.js";
 import { normalizePosition } from "./position.js";
 
@@ -36,6 +36,21 @@ export function comboHandKey(cards: readonly Card[]): string {
     return (SUIT_ORDER[right.suit] ?? 0) - (SUIT_ORDER[left.suit] ?? 0);
   });
   return `${cardLabel(ordered[0]!)}${cardLabel(ordered[1]!)}`;
+}
+
+const COMBO_KEY = /^([2-9TJQKA][cdhs])([2-9TJQKA][cdhs])$/;
+
+/**
+ * Catalog order for a two-card key. `2d2h` and `2h2d` are the same combo.
+ * A 169-class, a repeated card, or any other text is not a combo.
+ */
+export function canonicalComboKey(handKey: string): string | null {
+  const match = COMBO_KEY.exec(handKey);
+  if (!match) return null;
+  const left = parseCard(match[1]!);
+  const right = parseCard(match[2]!);
+  if (left.rank === right.rank && left.suit === right.suit) return null;
+  return comboHandKey([left, right]);
 }
 
 /**

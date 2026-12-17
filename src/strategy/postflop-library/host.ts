@@ -4,13 +4,18 @@
  * Study lookup does not open a solver save.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { readdirSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import type { SpotKey, StrategyLookupMissReason, StrategyLookupResult } from "../types.js";
 import { closeLibrary, lookupHand, openLibrary, type OpenedLibrary } from "./reader.js";
 
 const SAFE_NAME = /^[A-Za-z0-9._+-]+$/;
+const PACKAGE_FILES = ["manifest.json", "provenance.json", "source.json", "integrity.json", "index.plib", "blocks.bin"];
+
+function safeComponent(name: string): boolean {
+  return name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\") && SAFE_NAME.test(name);
+}
 
 export function defaultLibraryRoot(): string {
   return join(homedir(), "Library", "Application Support", "Personal Poker Academy", "library");
@@ -44,6 +49,30 @@ function insideRoot(root: string, dir: string): boolean {
   return target === base || target.startsWith(base + sep);
 }
 
+/** realpath stays inside the root. A symlink that leaves the root does not. */
+function contained(root: string, dir: string): boolean {
+  try {
+    const base = realpathSync(root);
+    const target = realpathSync(dir);
+    return target === base || target.startsWith(base + sep);
+  } catch {
+    return false;
+  }
+}
+
+function filesStayInside(root: string, dir: string): boolean {
+  if (!contained(root, dir)) return false;
+  for (const name of PACKAGE_FILES) {
+    const file = join(dir, name);
+    try {
+      if (lstatSync(file).isSymbolicLink()) return false;
+    } catch {
+      continue;
+    }
+  }
+  return true;
+}
+
 function packageDirs(root: string): Array<{ id: string; version: string; dir: string }> {
   const packages = join(root, "packages");
   if (!insideRoot(root, packages)) return [];
@@ -56,7 +85,7 @@ function packageDirs(root: string): Array<{ id: string; version: string; dir: st
   }
   const found: Array<{ id: string; version: string; dir: string }> = [];
   for (const id of ids) {
-    if (!SAFE_NAME.test(id)) continue;
+    if (!safeComponent(id)) continue;
     const idDir = join(packages, id);
     if (!insideRoot(packages, idDir)) continue;
     let versions: string[] = [];
@@ -67,7 +96,7 @@ function packageDirs(root: string): Array<{ id: string; version: string; dir: st
       continue;
     }
     for (const version of versions) {
-      if (!SAFE_NAME.test(version)) continue;
+      if (!safeComponent(version)) continue;
       const dir = join(idDir, version);
       if (!insideRoot(idDir, dir)) continue;
       try {
@@ -84,6 +113,10 @@ function packageDirs(root: string): Array<{ id: string; version: string; dir: st
 export function openLibraryRoot(root: string): HostState {
   const state: HostState = { root, libraries: [], failed: [] };
   for (const entry of packageDirs(root)) {
+    if (!contained(state.root, entry.dir) || !filesStayInside(state.root, entry.dir)) {
+      state.failed.push({ datasetId: entry.id, datasetVersion: entry.version, detail: "path" });
+      continue;
+    }
     try {
       const library = openLibrary(entry.dir);
       if (library.manifest.datasetId !== entry.id || library.manifest.datasetVersion !== entry.version) {
@@ -92,8 +125,10 @@ export function openLibraryRoot(root: string): HostState {
         continue;
       }
       state.libraries.push(library);
-    } catch {
-      state.failed.push({ datasetId: entry.id, datasetVersion: entry.version, detail: "package" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const detail = /SHA-256|size mismatch|regular file/.test(message) ? "integrity" : "package";
+      state.failed.push({ datasetId: entry.id, datasetVersion: entry.version, detail });
     }
   }
   return state;
@@ -123,7 +158,7 @@ export function queryLibrary(state: HostState, body: unknown): StrategyLookupRes
   if (typeof datasetId !== "string" || !datasetId) return miss("unknown-required-field", "dataset-id");
   if (typeof datasetVersion !== "string" || !datasetVersion) return miss("unknown-required-field", "dataset-version");
   if (typeof handKey !== "string") return miss("unknown-required-field", "hand-key");
-  if (!spot || typeof spot !== "object") return miss("unknown-required-field", "spot");
+  if (!readableSpot(spot)) return miss("unknown-required-field", "spot");
   const failed = state.failed.find((item) => item.datasetId === datasetId && item.datasetVersion === datasetVersion);
   if (failed) return miss("validation-failed", failed.detail);
   const knownId = state.libraries.some((library) => library.manifest.datasetId === datasetId)
@@ -137,10 +172,30 @@ export function queryLibrary(state: HostState, body: unknown): StrategyLookupRes
     return miss("unknown-required-field", "dataset-version");
   }
   try {
-    return lookupHand(library, spot as SpotKey, handKey);
-  } catch {
-    return miss("validation-failed", "block-read");
+    return lookupHand(library, spot, handKey);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (/block |short read|SHA-256|inflated/.test(message)) {
+      return miss("validation-failed", "block-read");
+    }
+    return miss("unknown-required-field", "spot");
   }
+}
+
+function readableSpot(value: unknown): value is SpotKey {
+  if (!value || typeof value !== "object") return false;
+  const spot = value as SpotKey;
+  if (typeof spot.format !== "string" || typeof spot.objective !== "string" || typeof spot.street !== "string") {
+    return false;
+  }
+  if (typeof spot.actionHistoryKey !== "string" || !Array.isArray(spot.unknownFlags) || spot.line == null) {
+    return false;
+  }
+  if (typeof spot.line !== "string") {
+    if (typeof spot.line.potType !== "string" || typeof spot.line.lineTag !== "string") return false;
+    if (!Array.isArray(spot.stacksBb)) return false;
+  }
+  return true;
 }
 
 function health(state: HostState) {
@@ -150,7 +205,9 @@ function health(state: HostState) {
       datasetVersion: library.manifest.datasetVersion,
       qualityLabel: library.provenance.qualityLabel,
       validationStatus: library.provenance.validationStatus,
-      nodeCount: library.manifest.nodeCount,
+      decisionNodes: library.integrity.decisionNodes,
+      presentHands: library.integrity.presentHands,
+      absentHandSlots: library.integrity.absentHands,
       available: true,
     })),
     ...state.failed.map((item) => ({
@@ -158,7 +215,9 @@ function health(state: HostState) {
       datasetVersion: item.datasetVersion,
       qualityLabel: "unavailable",
       validationStatus: "failed",
-      nodeCount: 0,
+      decisionNodes: 0,
+      presentHands: 0,
+      absentHandSlots: 0,
       available: false,
     })),
   ];
@@ -208,14 +267,19 @@ function loopback(address: string | undefined): boolean {
   return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
 }
 
+function allowedHost(header: string | undefined): boolean {
+  const host = header?.split(",")[0]?.trim().toLowerCase() ?? "";
+  return /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) || /^\[::1\](:\d+)?$/.test(host);
+}
+
 export function listenLibraryHost(options?: { port?: number; root?: string }): Promise<LibraryHost> {
   const root = options?.root ?? defaultLibraryRoot();
   const port = options?.port ?? 0;
   const state = openLibraryRoot(root);
   const server: Server = createServer((req, res) => {
     const origin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
-    if (!loopback(req.socket.remoteAddress)) {
-      send(res, 403, miss("no-dataset", "helper-unavailable"), origin);
+    if (!loopback(req.socket.remoteAddress) || !allowedHost(req.headers.host)) {
+      send(res, 403, miss("no-dataset", "helper-unavailable"), undefined);
       return;
     }
     if (req.method === "OPTIONS") {

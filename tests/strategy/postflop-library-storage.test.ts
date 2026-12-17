@@ -12,6 +12,7 @@ import {
   closeLibrary,
   lookupHand,
   materializePresent,
+  normalizeWeights,
   openLibrary,
   PostflopLibraryCatalog,
   spotFor,
@@ -94,6 +95,17 @@ describe("postflop library storage v1", () => {
   it("keeps the educational preflop chart on its published id", () => {
     expect(EDUCATIONAL_6MAX_PREFLOP_ID).toBe("edu-6max-cash-preflop-100bb");
     expect(EDUCATIONAL_6MAX_PREFLOP_VERSION).toBe("1.0.0");
+  });
+
+  it("normalizes stored weights and rejects a negative or empty vector", () => {
+    expect(normalizeWeights([0, 0])).toBe("absent");
+    expect(normalizeWeights([-1, 2])).toBe("frequency");
+    expect(normalizeWeights([Number.NaN, 1])).toBe("frequency");
+    const mix = normalizeWeights([207.3048095703125, 6.862026691436768]);
+    expect(Array.isArray(mix)).toBe(true);
+    if (!Array.isArray(mix)) return;
+    expect(mix[0]).toBeCloseTo(0.967959463596344, 5);
+    expect(mix[0]! + mix[1]!).toBeCloseTo(1, 5);
   });
 
   it("reads the five-node fixture through Academy contracts", () => {

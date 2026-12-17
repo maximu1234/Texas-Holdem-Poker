@@ -237,7 +237,7 @@ describe("L3 canonical key", () => {
         { type: "bet", toChips: 5.005, amountAdded: 5.005, unit: "chips", allIn: false },
         { actions: [{ type: "bet", sizeTag: "50%", toChips: 5, frequency: 1 }] },
       ),
-    ).toBe("mapped");
+    ).toBe("unmapped");
     expect(
       resolveSizeMapStatus(
         { type: "bet", toChips: 6, amountAdded: 6, unit: "chips", allIn: false },

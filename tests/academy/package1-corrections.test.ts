@@ -23,6 +23,7 @@ import type { HeroActionTaken } from "../../src/strategy/types.js";
 import { TrainerPort } from "../../src/ui/table/trainer-port.js";
 import { presetById } from "../../src/ui/table/bot-presets.js";
 import { BotSession } from "../../src/ui/table/bot-session.js";
+import { openStoredReview } from "../../src/academy/review-open.js";
 import { recordTableHeroDecision } from "../../src/academy/table-bridge.js";
 import { CONFIG_6MAX, unopenedUtgAa } from "./fixtures.js";
 
@@ -144,6 +145,42 @@ describe("package 1 corrections", () => {
     const limp = huHand();
     limp.act({ seat: 1, type: "call" });
     expect(matchHuPreflopShelf(observe(limp, 0, { frame: limp.frameCount() - 1 }))).toBeNull();
+  });
+
+  it("opens a pure heads-up miss without calling the saved grade heuristic", async () => {
+    clearProcessedDecisionKeys();
+    const store = new StrategyStore();
+    const adapter = new MemoryStorageAdapter();
+    const other = huHand();
+    other.act({ seat: 1, type: "raise", to: 8 });
+    const saved = await processDecision({
+      observation: observe(other, 0, { frame: other.frameCount() - 1 }),
+      config: { format: "hu-cash", objective: "chip-ev" },
+      store,
+      adapter,
+      heroAction: { type: "fold", toChips: null, amountAdded: null, unit: "chips", allIn: false },
+      source: "table",
+      decideFirst: true,
+      decisionKey: "archive-open-4bb",
+    });
+    expect(saved.record!.qualityLabel).toBeUndefined();
+    expect(saved.record!.grading.grade).toBe("ungraded");
+    expect(saved.record!.baselineMix ?? null).toBeNull();
+    const frozen = JSON.stringify(saved.record);
+    const opened = openStoredReview({
+      record: saved.record!,
+      snapshot: saved.snapshot,
+      store,
+    });
+    expect(opened.lines[0]).toBe(
+      "Подтверждённой стратегии для этого спота нет. Сохранённая оценка остаётся без изменений.",
+    );
+    expect(opened.lines.join("\n")).not.toMatch(/эвристич/i);
+    expect(opened.recommendationShown).toBe(false);
+    expect(JSON.stringify(saved.record)).toBe(frozen);
+    expect((await adapter.listDecisions()).find((item) => item.id === saved.record!.id)!.grading).toEqual(
+      saved.record!.grading,
+    );
   });
 
   it("keeps a heads-up grade off the 6-max curriculum, SRS and mastery", async () => {

@@ -66,7 +66,7 @@ S3  Postflop pilot (HU, SRP, 3-bet pot, manifest-scoped)
 S4  Postflop Academy integration (reuse A0–A5; misses stay misses)
 S5  Postflop library expansion (manifest coverage, no numeric target)
 S6  9-max cash vertical (own baseline; 6-max chart is not reused as 9-max)
-S7  Unified hand analysis (in-app hands first; external import waits on OD-12)
+S7  Unified hand analysis (in-app hands first; local JSON is OD-12; site histories stay out)
 ```
 
 S1–S7 are the next planning track. They do not replace A6–A10. A6’s bounded postflop library is supplied through S3–S5. S6 is 9-max **cash**, not the MTT work in A8.
@@ -536,7 +536,7 @@ A5–A7; preferably A8 if MTT coaching included.
 - No invented solver % in any path.
 - Retention measurement visible.
 - Transfer claims match available data domains and evidence tiers (SPEC §10.2): quantitative real-play transfer requires imported hands; manual notes/tags never unlock those metrics alone.
-- OD-12 remains an open owner decision for the import path; A10 does not invent an import implementation if OD-12 is unresolved — it only defines honesty when data is / is not present.
+- OD-12 is decided for a local JSON action list. A10 still does not treat that list, or manual notes, as quantitative real-play transfer, and it does not add a site importer.
 - Firewall tests for any LLM path.
 
 ### Risks / open questions
@@ -592,8 +592,8 @@ Hard blockers:
 - A2 blocked on A1 for Academy-aligned honesty.
 - A3 blocked on A0 + dataset access.
 - A6 blocked on solver export path + storage, and on checkpoints C1–C2 before any new postflop coding batch.
-- S3 blocked on C1 and C2. S4 blocked on C3. S6 blocked on a shortlisted engine that can produce 9-max preflop, and on C5 unless the owner explicitly pulls it forward.
-- S7 external import blocked on OD-12. S7 in-app archive analysis is not.
+- S3 blocked on C1 and C2 before a new pilot. The narrow localhost reader and its Academy path are in place: C3 is technically complete for that prototype, and C4 accepts it in the narrow scope. S5 stays blocked until a separate owner request. S6 blocked on a shortlisted engine that can produce 9-max preflop, and on C5 unless the owner explicitly pulls it forward.
+- S7 site-history import is outside OD-12. The local JSON action list is the OD-12 path. S7 in-app archive analysis is not blocked.
 - A8 blocked on engine ante/MTT design. S6 does not remove that block.
 - A9 blocked on baselines + sample-rich logs.
 
@@ -709,7 +709,7 @@ Accepted A0 provenance vocabulary so the report uses `BaselineQualityLabel` and 
 | --- | --- |
 | OD-1 | S1’s output is the evidence for OD-1 inside the zero-cost local set. OD-1 stays open until the owner accepts a shortlist and the first export formats. A paid engine cannot be the shortlist |
 | OD-7 | Recorded when a candidate only runs as a desktop process. S1 does not choose SPA vs Desktop Bridge |
-| OD-2, OD-3, OD-4, OD-5, OD-8, OD-9, OD-10, OD-11, OD-12, MB-02 | Deferred |
+| OD-2, OD-3, OD-4, OD-5, OD-8, OD-9, OD-10, OD-11, OD-12, MB-02 | Not decided by S1. Current status is the registry at the end of this roadmap |
 | OD-6 | Not re-litigated. Sequencing above is the owner direction for this track. SPEC §19 still states the old four-way question until the owner amends SPEC |
 
 The owner has already said no commercial license will be bought. The report must not assert rights from marketing pages, and it must not treat a beta key or a paid “free viewer” as ongoing free use.
@@ -833,10 +833,13 @@ C2: approved S2 specification and an owner decision on OD-3 for the pilot store.
 | Decision | Relation to S3 |
 | --- | --- |
 | OD-1 | The pilot uses one shortlisted engine and one export format. Other shortlisted engines stay allowed by the S2 spec and are not required to finish the pilot |
-| OD-3 | Closed for the pilot store at C2, or the pilot does not publish |
+| OD-3 | Decided for this library: the localhost read-only helper. IndexedDB, OpFS, and a user-selected directory are not the store |
 | OD-4 | Exploitability is stored as the tool reported it. The dataset is not `solver-gto` unless OD-4’s threshold exists and the ARCHITECTURE §5.1 bar is met. Default pilot label is `solver-approximation` or `requires-external-validation` |
-| OD-10 | Stays at the design default: exact size match. Unmapped sizes miss |
-| OD-5, OD-8, OD-9, OD-11, OD-12, MB-02 | Deferred |
+| OD-10 | Decided: exact chip equality. A nearby amount misses. Nearest-size fallback stays off |
+| OD-9 | Decided: a stored grade, snapshot, and earlier archive frame stay pinned. A backup merge uses that same pin. Silent regrade does not run |
+| OD-12 | Decided for one local JSON action list, `hu-cash` and `6max-cash` only. A site history file is not a supported format |
+| OD-5 | The decision frame excludes later streets. The opportunity-count gate stays unset, so leak clusters stay off |
+| OD-8, OD-11, MB-02 | MB-02 is decided: membership, frequency greater than zero, not a numeric mix score. OD-8 and OD-11 stay deferred |
 
 ### Completion criteria
 
@@ -854,9 +857,9 @@ A working, checked prototype library. Not a 6-max postflop solution and not a `s
 
 A localhost reader now serves the copied flop package from `~/Library/Application Support/Personal Poker Academy/library/`. The Academy page can request one hand and receive a node or a miss. Learning history stays in the Academy adapter. Raw solver saves stay in `~/PokerData/GTOpen/` and are not read by that request. The package remains `solver-approximation`. Chromium is the pilot browser; Safari is outside this stage.
 
-The owner accepted this one flop, HU SRP Ah Kd 2c at 100bb and iter640, as a limited technical prototype for educational grading. The sealed package file keeps `studyAuthorization.allowed` false. The learning cycle copies that provenance and sets the educational grant on the copy only. The quality label does not become `solver-gto`. OD-3, OD-4, OD-5, and OD-12 stay open. The wide S3 manifest is not complete. S5 has not started. This note records the wiring. It is not owner acceptance of the finished learning cycle.
+The owner accepted this one flop, HU SRP Ah Kd 2c at 100bb and iter640, as a limited technical prototype for educational grading. The sealed package file keeps `studyAuthorization.allowed` false. The learning cycle copies that provenance and sets the educational grant on the copy only. The quality label does not become `solver-gto`. OD-3 is closed: the store is the localhost helper. OD-9 is closed: a stored grade, its snapshot, and earlier archive frames stay pinned, and a backup merge uses that same pin. OD-10 is closed: chip sizes match exactly. OD-12 is closed for one local JSON action list. MB-02 is closed as membership in the published row, with frequency greater than zero, not as optimality. OD-4 stays open until a package contains comparable EV and the owner sets the thresholds. OD-5 keeps a later street out of an earlier decision; its opportunity count stays open, so leak clusters stay off. F1, F2, and F5 are closed. The wide S3 manifest is not complete. S5 has not started. C3 is technically complete for this narrow prototype. C4 is the owner's acceptance of that same narrow scope, not of a wide library.
 
-A later correction keeps the same datasets. The HU preflop shelf matches only the solved prices, a heads-up decision does not write a 6-max axis, and a heads-up library miss does not display the trainer heuristic as the strategy. S3 and S4 remain unaccepted.
+A later correction keeps the same datasets. The HU preflop shelf matches only the solved prices, a heads-up decision does not write a 6-max axis, and a heads-up library miss does not display the trainer heuristic as the strategy. The host reports decision nodes, present hands, and absent hand slots separately. A heads-up postflop lookup uses the published version and does not fall through to the chart store. The study hand grades one visited line through turn `3c` and river `4c` inside this same tree. C3 is technically complete for this narrow prototype. C4 is accepted in that same narrow scope: one studied line, real `iter640` frequencies, historical records kept, no substitution when the strategy is absent, and `mixed-ok` meaning membership in the published row. Other nodes of the tree were not all exercised through the interface. The wide manifest is not this prototype and is not started. S5 has not started.
 
 ### Risks and limits
 
@@ -883,24 +886,24 @@ For spots inside the pilot manifest:
 - find the published node or return a structured miss;
 - show ranges, action frequencies, and EV only when that node contains them;
 - compute EV loss only when ARCHITECTURE §8 comparability holds;
-- grade mixed strategies under the current accepted rule until OD-4 and MB-02 change it: an action in the published row is `mixed-ok`; an action outside the row is `ungraded`; numeric frequencies are not a grade;
+- grade mixed strategies under MB-02: an action in the published row, at the exact size, with frequency greater than zero, is `mixed-ok`; an action outside the row is `ungraded`; numeric frequencies are not a grade. OD-4 thresholds stay unset, so this membership grade is not optimality;
 - explain the miss or the row without inventing a recommendation;
 - store the decision and the dataset version in the existing archive and decision log;
 - leave `edu-6max-cash-preflop-100bb` on its own preflop path.
 
 ### Dependencies
 
-S3 prototype accepted at C3. A0–A5 grading, curriculum, and archive. ARCHITECTURE §8.
+The narrow S3 prototype is technically complete, and C4 accepts S4 in that same narrow scope. That acceptance does not start S5. A0–A5 grading, curriculum, and archive. ARCHITECTURE §8.
 
 ### Open Owner Decisions
 
 | Decision | Relation to S4 |
 | --- | --- |
-| OD-4 | Blocks `optimal`, `inaccurate`, `blunder`, and numeric EV-loss grades. S4 ships without those grades while OD-4 is open |
-| MB-02 | Open product rule from the accepted vertical, not listed in SPEC §19: mix checks the set of actions with frequency greater than zero, not numeric frequencies. S4 does not replace MB-02 with a numeric mix score |
-| OD-9 | Historical grades keep their `datasetVersion`. S4 does not regrade old records. OD-9 stays open and blocks silent regrade |
-| OD-10 | Unmapped size stays `ungraded`. Nearest-size fallback stays off |
-| OD-5, OD-8, OD-11, OD-12 | Deferred. No leak clusters, no LLM text, no external hand import |
+| OD-4 | Thresholds stay unset. Where a node has a complete finite EV table, the number `best − chosen` is stored. `optimal`, `inaccurate`, and `blunder` are not emitted from that number while the thresholds are null. The sealed package and the preflop shelf have no EV, so their grades stay membership-only |
+| MB-02 | Decided. An action in the published row, at the exact size, with frequency greater than zero, is `mixed-ok`. That is membership, not a numeric mix score and not optimality |
+| OD-9 | Decided. A stored grade, its snapshot, and earlier archive frames stay pinned. A backup merge uses that same pin. Silent regrade does not run |
+| OD-10 | Decided. Exact chip equality. Nearest-size fallback stays off |
+| OD-5, OD-8, OD-11, OD-12 | OD-5's count gate, OD-8, and OD-11 stay deferred. OD-12 allows the local JSON action list and does not add a site importer |
 
 ### Completion criteria
 
@@ -916,7 +919,7 @@ End-to-end analysis of the postflop spots the pilot manifest supports.
 ### Risks and limits
 
 - Showing a frequency beside a `mixed-ok` membership grade can look like a numeric verdict. Copy must keep those apart.
-- Heuristic trainer text remains available on the HU table and must stay labeled as heuristic when the pilot node misses.
+- A heads-up library miss does not show the trainer heuristic as the strategy for that decision. Facts-only stays a separate mode. The 6-max chart path is unchanged.
 
 ---
 
@@ -947,7 +950,7 @@ Each version publishes coverage statistics from its own manifest: what was solve
 
 ### Dependencies
 
-S4 accepted at C4. The same engine shortlist and OD-3 store, unless the owner reopens them because a new tree does not fit.
+S4 is accepted at C4 only in the narrow prototype. That acceptance does not start S5 by itself. S5 waits for a separate owner request. The engine shortlist and the OD-3 helper stay, unless the owner reopens them because a new tree does not fit.
 
 ### Open Owner Decisions
 
@@ -955,7 +958,7 @@ S4 accepted at C4. The same engine shortlist and OD-3 store, unless the owner re
 | --- | --- |
 | OD-1, OD-3 | Reopened only if a new tree needs an engine or a store outside the approved spec |
 | OD-4, MB-02, OD-9, OD-10 | Same bounds as S4. Expansion does not loosen grading |
-| OD-5, OD-12 | Deferred |
+| OD-5, OD-12 | OD-5's opportunity count stays unset. OD-12 stays the local JSON action list. S5 does not add a site importer |
 
 ### Completion criteria
 
@@ -1010,7 +1013,7 @@ S5 accepted at C5, unless the owner explicitly pulls 9-max preflop forward after
 | OD-4, MB-02, OD-9, OD-10 | Same grade limits as S4 |
 | OD-11 | Mastery still requires the accepted recognition and application layers. S6 does not set new numeric mastery or SRS intervals |
 | OD-6 | This phase is the 9-max cash branch of the recorded direction. It does not decide MTT or heads-up cash strategy |
-| OD-5, OD-8, OD-12 | Deferred |
+| OD-5, OD-8, OD-12 | OD-5's count and OD-8 stay deferred. OD-12 stays the local JSON action list |
 
 ### Completion criteria
 
@@ -1054,7 +1057,7 @@ After S4 and S6 the Academy can grade a spot it already knows. A hand still cros
 Two sources of hands:
 
 - in-app archive hands, using A4b;
-- external hand histories, only after the owner closes OD-12 in favor of import. Until then S7 does not add a site importer, and quantitative real-play transfer stays unavailable (SPEC §10.2).
+- a local JSON action list, which OD-12 already allows. A poker-site history stays out, and quantitative real-play transfer stays unavailable (SPEC §10.2).
 
 ### Dependencies
 
@@ -1064,7 +1067,7 @@ S4 for postflop nodes and S6 for 9-max preflop nodes if those formats are in the
 
 | Decision | Relation to S7 |
 | --- | --- |
-| OD-12 | Blocks external history import and quantitative transfer scores. In-app archive analysis is not blocked |
+| OD-12 | The local JSON action list is allowed. A site history and quantitative transfer scores stay out. In-app archive analysis is not blocked |
 | OD-4, MB-02 | Same grade limits as S4. No numeric mix grade and no EV loss without comparable EV |
 | OD-9 | No silent regrade when a newer dataset exists. A new analysis pass writes a new grading revision |
 | OD-5 | Blocks automatic leak clusters and exploit recommendations. A9 is not pulled forward |
@@ -1075,7 +1078,7 @@ S4 for postflop nodes and S6 for 9-max preflop nodes if those formats are in the
 
 - A saved in-app hand shows one grade per stored decision, each tied to a dataset version or to an explicit miss.
 - A future board in the archive is visible in replay and absent from the earlier grade.
-- External-import UI stays unavailable while OD-12 is open.
+- A site-history importer stays unavailable. The local JSON action list is the OD-12 import.
 - Personal hands are not sent off the machine.
 
 ### Expected result
@@ -1098,11 +1101,11 @@ No S phase starts implementation because this file was edited. The existing docu
 | C0 | This roadmap revision | Accept, amend, or reject S1–S7 as the planning track | Nothing technical. S1 research starts only after a separate approval |
 | C1 | S1 report | Shortlist and first export formats (OD-1), or a finding that no candidate is usable. Every shortlisted tool must be usable at no purchase cost, locally, without a subscription or a paid database | S2 specification. No installs are implied by C1 alone if the owner limits S1 to documents |
 | C2 | S2 specification | Approve the Strategic Data Engine spec and the pilot storage backend (OD-3) | S3 pilot on the manifest the owner names |
-| C3 | S3 pipeline | Accept the prototype version, its label, and its manifest. Reject `solver-gto` unless OD-4 and ARCHITECTURE §5.1 are both met | S4 integration |
-| C4 | S4 | Accept end-to-end grading of in-manifest spots and misses elsewhere. Leave OD-4, MB-02, OD-9, and OD-10 as they stand, or close any of them in a separate decision | S5 expansion under the same grade rules |
+| C3 | S3 pipeline | Technically complete for the narrow prototype. The label stays `solver-approximation`. `solver-gto` stays rejected | S4 on this prototype is in place |
+| C4 | S4 | Accepted in the narrow scope: one studied line through four streets, misses elsewhere, historical records kept. OD-4 thresholds remain unset. MB-02, OD-9, and OD-10 are decided as recorded above | S5 only after a separate owner request |
 | C5 | S5 | Accept a second published version and its coverage report. Optionally pull S6 forward only by saying so; default is to continue | S6 |
 | C6 | S6 | Accept the 9-max dataset as its own format. Confirm the 6-max educational chart was not reused | S7 in-app analysis |
-| C7 | S7 in-app path | Accept per-decision grades on archived hands. OD-12, if still open, continues to block external import | External import only if OD-12 is closed in favor of building it |
+| C7 | S7 in-app path | Accept per-decision grades on archived hands. A site-history importer stays out. The local JSON list is already decided | A site importer only after a separate owner request |
 
 A checkpoint that records “no candidate” or “store too small” stops the next phase. It is a successful checkpoint, not a prompt to invent data.
 
@@ -1131,22 +1134,22 @@ A checkpoint that records “no candidate” or “store too small” stops the 
 
 ## Unresolved questions (Owner Decisions OD-1…OD-12)
 
-Identical intent to SPEC §19 / ARCHITECTURE references. Status: **unresolved**. Do not invent answers.
+Identical intent to SPEC §19 / ARCHITECTURE references. A row is closed only where this revision records an owner decision. Unset numbers are not invented.
 
 1. OD-1 Which zero-cost local solver or open dataset, and which export formats. Paid licenses, subscriptions, paid APIs, and paid databases are out of scope; the choice inside the free set stays open  
-2. OD-2 Educational charts before solver import?  
-3. OD-3 Storage backend preference  
-4. OD-4 Numeric grading / GTO thresholds (`ε_num`, `δ_indiff`, `ε_freq`, …)  
-5. OD-5 Opportunity-count gates  
+2. OD-2 Educational charts before solver import? The educational 6-max chart is already in use. The question of further charts stays open  
+3. OD-3 Decided for the published library: the localhost helper under Application Support. Not IndexedDB, OpFS, or a user-selected directory  
+4. OD-4 Open. `ε_num`, `δ_indiff`, `ε_freq`, and the exploitability bar are unset. Comparable EV loss is computed when a node actually contains it. The current packages do not  
+5. OD-5 Open as a number. Decision frames already exclude later streets. Leak clusters stay off while the opportunity count is unset  
 6. OD-6 Priority after first slice  
 7. OD-7 Desktop shell / Bridge?  
 8. OD-8 Optional LLM explainer? (default off)  
-9. OD-9 Regrade UX defaults  
-10. OD-10 Nearest-size fallback? (default off)  
+9. OD-9 Decided: pin the historical grade, its snapshot, and earlier archive frames, including a backup merge. Silent regrade does not run  
+10. OD-10 Decided: exact chip equality. Nearest-size fallback is off  
 11. OD-11 Mastery/SRS parameter policy  
-12. OD-12 External hand-history import for transfer?
+12. OD-12 Decided for a local JSON action list of `hu-cash` and `6max-cash`. A poker-site history is not imported
 
-This revision does not close OD-1…OD-12 and does not add thresholds for them. MB-02 is an open mix rule from the accepted vertical: grade membership in the published action set, not numeric frequencies. MB-02 is not a SPEC §19 row. The S-phase tables say which decisions each phase needs from the owner and which stay deferred.
+MB-02 is decided: grade membership in the published action set, frequency greater than zero, at the exact size. It is not a numeric mix score. MB-02 is not a SPEC §19 row.
 
 Owner direction recorded for sequencing only: solver and data-source research first, then a postflop library, then 9-max cash. SPEC §19 still asks OD-6 as a four-way choice among HU cash, 9-max cash, postflop library, and MTT. Amending that sentence is a SPEC edit, not a side effect of this roadmap.
 
@@ -1154,12 +1157,12 @@ Owner direction recorded for sequencing only: solver and data-source research fi
 
 ## Implementation note
 
-This note does not close OD-1…OD-12 and does not change their meaning. S1–S7 do not change it either. Editing this roadmap does not install a solver, download a library, or start S1.
+This note records the owner decisions named above. It does not close OD-1, OD-4, OD-5's opportunity count, OD-6, OD-7, OD-8, or OD-11. F1, F2, and F5 stay closed. Editing this roadmap does not install a solver, download a library, or start S5.
 
 A6–A10 are wired into the Academy loop with the blocking decisions left open:
 
 - A6 classifies only line tags listed on a dataset `postflopCoverage`, using declared board policy `suit-isomorphism-v1` or exact board. No solver library is shipped (OD-1). Cash postflop import rejects any objective other than `chip-ev`.
-- A7 aggregates DecisionRecords in separate `grading.method` lanes. Chip EV loss is not mixed with ICM monetary EV loss. Leaks are not emitted while OD-5 is null. Regrade does not run while OD-9 is null.
+- A7 aggregates DecisionRecords in separate `grading.method` lanes. Chip EV loss is not mixed with ICM monetary EV loss. Leaks are not emitted while the OD-5 opportunity count is unset. Silent regrade does not run; historical grades, snapshots, and earlier archive frames stay pinned, including when a backup is merged.
 - A8 adds optional `HandConfig.ante` (omitted ante leaves cash hands unchanged), exact Malmuth–Harville ICM up to 9 players, and separate chip / ICM displays. PKO returns `not-ready`. MTT chip-ev and icm-monetary datasets stay different objectives.
 - A9 can describe personal-stats evidence and will not auto-recommend while OD-5 is open. Population priors require caller provenance. Nothing is labeled solver-gto from this layer.
 - A10 stores wrong-answer patterns without mastery layers, keeps quantitative transfer unavailable (OD-12), and does not schedule retention exams while OD-11 intervals are unset. No LLM path.

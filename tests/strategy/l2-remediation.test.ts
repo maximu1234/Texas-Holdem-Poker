@@ -239,6 +239,14 @@ describe("L2 lookup and publication", () => {
       },
     };
     expect(postflopLibraryIsComplete(full)).toBe(true);
+    expect(postflopLibraryIsComplete({ ...full, limitations: ["single-board:AhKd2c", "not-published"] })).toBe(true);
+    expect(
+      postflopLibraryIsComplete({
+        ...full,
+        limitations: [],
+        provenance: { ...full.provenance, params: { importScope: "listed-paths" } },
+      }),
+    ).toBe(false);
     const presentOnly = {
       ...ds.manifest,
       limitations: [],
@@ -263,7 +271,7 @@ describe("L2 size match", () => {
       actions: [{ type: "raise" as const, sizeTag: "100%", toChips: 25, frequency: 1 }],
     };
     expect(resolveSizeMapStatus(hero(5), pot10)).toBe("mapped");
-    expect(resolveSizeMapStatus(hero(5.005), pot10)).toBe("mapped");
+    expect(resolveSizeMapStatus(hero(5.005), pot10)).toBe("unmapped");
     expect(resolveSizeMapStatus(hero(10), pot20)).toBe("mapped");
     expect(resolveSizeMapStatus(hero(6), pot10)).toBe("unmapped");
     expect(resolveSizeMapStatus(hero(9), pot20)).toBe("unmapped");

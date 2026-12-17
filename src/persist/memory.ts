@@ -1,6 +1,7 @@
 import type { DecisionRecord, DecisionSnapshot } from "../strategy/types.js";
 import type { StorageAdapter } from "./adapter.js";
 import { assertImportableBackup, sanitizeBackup } from "./backup.js";
+import { assertArchiveGrowth, pinDecision, pinSnapshot, stageHistoricalMerge } from "./pin.js";
 import {
   ACADEMY_SETTINGS_DEFAULT,
   emptyPlayerModel,
@@ -11,7 +12,7 @@ import {
   type TrainerProgressThin,
 } from "./types.js";
 
-/** In-memory adapter for tests and as IndexedDB fallback. */
+/** In-memory adapter for tests and the localStorage fallback. */
 export class MemoryStorageAdapter implements StorageAdapter {
   readonly name = "memory";
   settings: AcademySettings | null = null;
@@ -40,12 +41,14 @@ export class MemoryStorageAdapter implements StorageAdapter {
     this.model = structuredClone(model);
   }
   async appendDecision(record: DecisionRecord) {
+    if (pinDecision(this.decisions, record) === "same") return;
     this.decisions.push(structuredClone(record));
   }
   async listDecisions() {
     return structuredClone(this.decisions);
   }
   async saveSnapshot(snapshot: DecisionSnapshot) {
+    if (pinSnapshot(this.snapshots.get(snapshot.id), snapshot) === "same") return;
     this.snapshots.set(snapshot.id, structuredClone(snapshot));
   }
   async getSnapshot(id: string) {
@@ -53,6 +56,8 @@ export class MemoryStorageAdapter implements StorageAdapter {
     return s ? structuredClone(s) : null;
   }
   async saveArchive(entry: HandArchiveEntry) {
+    const existing = this.archives.get(entry.id);
+    if (existing) assertArchiveGrowth(existing, entry);
     this.archives.set(entry.id, structuredClone(entry));
   }
   async getArchive(id: string) {
@@ -81,33 +86,18 @@ export class MemoryStorageAdapter implements StorageAdapter {
     mode: "merge" | "replace",
   ): Promise<{ imported: number; skipped: number }> {
     assertImportableBackup(backup);
-    let imported = 0;
-    let skipped = 0;
-    if (mode === "replace") {
-      this.decisions = [];
-      this.snapshots.clear();
-      this.archives.clear();
-      this.model = null;
-    }
+    const staged = stageHistoricalMerge(
+      mode === "replace"
+        ? { decisions: [], snapshots: new Map(), archives: new Map() }
+        : { decisions: this.decisions, snapshots: this.snapshots, archives: this.archives },
+      backup,
+    );
+    this.decisions = staged.decisions;
+    this.snapshots = staged.snapshots;
+    this.archives = staged.archives;
     this.model = structuredClone(backup.playerModel);
     this.settings = structuredClone(backup.settings);
-    const existingIds = new Set(this.decisions.map((d) => d.id));
-    for (const d of backup.decisions) {
-      if (existingIds.has(d.id)) {
-        skipped += 1;
-        continue;
-      }
-      this.decisions.push(structuredClone(d));
-      existingIds.add(d.id);
-      imported += 1;
-    }
-    for (const s of backup.snapshots) {
-      this.snapshots.set(s.id, structuredClone(s));
-    }
-    for (const a of backup.archives) {
-      this.archives.set(a.id, structuredClone(a));
-    }
-    return { imported, skipped };
+    return { imported: staged.imported, skipped: staged.skipped };
   }
 
 }

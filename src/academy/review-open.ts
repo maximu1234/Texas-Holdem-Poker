@@ -53,9 +53,18 @@ export function openStoredReview(input: {
       `Запись: датасет ${input.record.datasetId ?? "не указан"}, версия ${input.record.datasetVersion ?? "не указана"}, статус ${input.record.qualityLabel ?? "не получен"}.`,
     );
   }
-  if (input.record.grading.grade === "ungraded") {
+  if (input.record.grading.unavailableReason === "unmapped-action" && input.record.baselineMix) {
     lines.push(
-      `Причина ungraded: ${input.record.grading.unavailableReason ?? "не указана"}.`,
+      `Причина ungraded: этого размера нет в найденном ряду. Это не ошибка и не отсутствие стратегии узла. Ряд: ${formatMix(input.record.baselineMix)}.`,
+    );
+  } else if (input.record.grading.grade === "ungraded") {
+    lines.push(
+      `Причина ungraded: ${input.record.grading.unavailableReason ?? "не указана"}. Отсутствие стратегии не делает действие ошибкой.`,
+    );
+  }
+  if (input.record.grading.grade === "mixed-ok" && input.record.grading.method === "solver-frequency") {
+    lines.push(
+      "Действие входит в опубликованный ряд. Это не оптимальность и не точный солверный эталон. Сходимость не заявлена.",
     );
   }
   if (input.record.baselineMix) {
@@ -76,19 +85,33 @@ export function openStoredReview(input: {
   ) {
     lines[0] =
       "Сохранённая оценка солверного приближения. Живой поиск её не заменяет и не подменяет эвристикой.";
+  } else if (
+    recorded.kind === "miss" &&
+    input.record.spot.format === "hu-cash" &&
+    !input.record.qualityLabel
+  ) {
+    lines[0] =
+      "Подтверждённой стратегии для этого спота нет. Сохранённая оценка остаётся без изменений.";
   }
   if (recorded.kind === "miss") {
-    lines.push(explainLookupMiss(recorded));
-    lines.push("Подходящий baseline отсутствует. Рекомендация и EV не подставляются.");
-    lines.push("Сохранённая оценка не пересчитывается, когда живой источник недоступен.");
-    if (
-      historicalVersion &&
-      (recorded.reason === "no-dataset" ||
-        (recorded.reason === "unknown-required-field" && recorded.detail === "dataset-version"))
-    ) {
+    if (recorded.detail === "not-in-browser-store") {
       lines.push(
-        `Версия ${historicalVersion} недоступна. Другая опубликованная версия не используется.`,
+        "Пакет этой версии нет в браузерном хранилище. Сохранённая оценка и частоты остаются в записи.",
       );
+      lines.push("Повторное открытие не вызывает живой процесс. Сохранённая оценка не пересчитывается.");
+    } else {
+      lines.push(explainLookupMiss(recorded));
+      lines.push("Подходящий baseline отсутствует. Рекомендация и EV не подставляются.");
+      lines.push("Сохранённая оценка не пересчитывается, когда живой источник недоступен.");
+      if (
+        historicalVersion &&
+        (recorded.reason === "no-dataset" ||
+          (recorded.reason === "unknown-required-field" && recorded.detail === "dataset-version"))
+      ) {
+        lines.push(
+          `Версия ${historicalVersion} недоступна. Другая опубликованная версия не используется.`,
+        );
+      }
     }
   } else {
     lines.push(

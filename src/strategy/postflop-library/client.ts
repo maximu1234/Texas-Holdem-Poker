@@ -1,3 +1,4 @@
+import { canonicalComboKey } from "../canonical.js";
 import type { SpotKey, StrategyLookupMissReason, StrategyLookupResult, StrategyNode, StrategyProvenance } from "../types.js";
 import { LIBRARY_HOST_URL } from "./pilot.js";
 
@@ -16,7 +17,9 @@ export interface LibraryHostPackage {
   datasetVersion: string;
   qualityLabel: string;
   validationStatus: string;
-  nodeCount: number;
+  decisionNodes: number;
+  presentHands: number;
+  absentHandSlots: number;
   available: boolean;
 }
 
@@ -34,7 +37,10 @@ function isReason(value: unknown): value is StrategyLookupMissReason {
 }
 
 /** Drop anything that is not a hit or a closed miss. A miss never keeps frequencies. */
-export function normalizeLookupResponse(value: unknown): StrategyLookupResult {
+export function normalizeLookupResponse(
+  value: unknown,
+  expected?: { datasetId?: string; datasetVersion?: string },
+): StrategyLookupResult {
   if (!value || typeof value !== "object") return miss("validation-failed", "response");
   const body = value as {
     kind?: unknown;
@@ -51,7 +57,18 @@ export function normalizeLookupResponse(value: unknown): StrategyLookupResult {
     return miss("validation-failed", "response");
   }
   const frequencies = body.node.mix.actions.map((action) => action.frequency);
-  if (frequencies.some((frequency) => !Number.isFinite(frequency) || frequency < 0 || frequency > 1)) {
+  const sum = frequencies.reduce((total, frequency) => total + frequency, 0);
+  if (
+    frequencies.some((frequency) => !Number.isFinite(frequency) || frequency < 0 || frequency > 1) ||
+    sum <= 1e-12 ||
+    Math.abs(sum - 1) > 1e-3
+  ) {
+    return miss("validation-failed", "response");
+  }
+  if (expected?.datasetId && body.provenance.datasetId !== expected.datasetId) {
+    return miss("validation-failed", "response");
+  }
+  if (expected?.datasetVersion && body.provenance.datasetVersion !== expected.datasetVersion) {
     return miss("validation-failed", "response");
   }
   return { kind: "hit", node: body.node, provenance: body.provenance };
@@ -74,6 +91,8 @@ export async function lookupLibraryHand(
   url = LIBRARY_HOST_URL,
 ): Promise<StrategyLookupResult> {
   if (!input.datasetVersion) return miss("unknown-required-field", "dataset-version");
+  const handKey = canonicalComboKey(input.handKey);
+  if (!handKey) return miss("hand-key-missing", "unknown-hand");
   try {
     const response = await fetch(`${url}/v1/lookup`, {
       method: "POST",
@@ -81,12 +100,15 @@ export async function lookupLibraryHand(
       body: JSON.stringify({
         datasetId: input.datasetId,
         datasetVersion: input.datasetVersion,
-        handKey: input.handKey,
+        handKey,
         spot: input.spot,
       }),
     });
     const body: unknown = await response.json();
-    return normalizeLookupResponse(body);
+    return normalizeLookupResponse(body, {
+      datasetId: input.datasetId,
+      datasetVersion: input.datasetVersion,
+    });
   } catch {
     return miss("no-dataset", "helper-unavailable");
   }

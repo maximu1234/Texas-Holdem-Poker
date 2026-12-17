@@ -35,7 +35,7 @@ export function LibraryQueryPanel() {
     );
     setStatusText(
       pilot?.available
-        ? `Пакет ${pilot.datasetId}, версия ${pilot.datasetVersion}. Метка: ${pilot.qualityLabel}. Не опубликовано.`
+        ? `Пакет ${pilot.datasetId}, версия ${pilot.datasetVersion}. Метка: ${pilot.qualityLabel}. Узлов решения: ${pilot.decisionNodes}. Присутствующих рук: ${pilot.presentHands}. Пустых слотов: ${pilot.absentHandSlots}. Не опубликованный эталон.`
         : "Процесс отвечает, этот пакет в каталоге не найден.",
     );
   }
@@ -54,8 +54,8 @@ export function LibraryQueryPanel() {
     <section className="academy-hub__section" data-testid="library-query">
       <h2>Постфлоп-библиотека</h2>
       <p className="academy-hub__note">
-        Один флоп, солверное приближение. Это не опубликованный эталон и не оценка решения за столом.
-        История обучения хранится отдельно и этим запросом не меняется.
+        Один флоп Ah Kd 2c в том же дереве, что терн и ривер. Солверное приближение, не опубликованный эталон.
+        Запрос с этой панели не записывает историю. Оценку за столом даёт тот же пакет, если спот ему соответствует.
       </p>
       <p data-testid="library-status">{statusText}</p>
       <button type="button" onClick={() => void refresh()}>

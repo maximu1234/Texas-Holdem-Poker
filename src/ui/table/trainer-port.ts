@@ -61,8 +61,8 @@ export interface TrainerBuildInput {
   /** Длина журнала действий — меняется после хода. */
   logLength: number;
   /**
-   * 6-max chart study: hide the action suggestion until the hero has acted.
-   * Heads-up leaves this unset and keeps the existing trainer text.
+   * Hide the action suggestion. The 6-max chart study sets it until the hero
+   * has acted. A heads-up table sets it for the whole decision.
    */
   withholdRecommendation?: boolean;
   /** chart: 6-max row after the action. library: HU strategy stays outside this panel. */
@@ -247,7 +247,9 @@ export class TrainerPort {
 
     // decide-first (default): не раскрывать рекомендацию до действия
     if (this.#lastHeroDecisionKey === key) {
-      // Уже ходили в этом ключе — не должно случиться на to-act
+      if (input.withholdKind === "library") {
+        return this.#chartStudyView(base, this.#revealed?.bundle ?? bundle, "Ход сделан", "library");
+      }
       return this.#viewFromBundle(base, bundle, "advice", "Совет");
     }
     this.#pending = { key, bundle };

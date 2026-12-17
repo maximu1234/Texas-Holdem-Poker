@@ -3,7 +3,12 @@ declare module "node:fs" {
   export function readFileSync(path: string): Uint8Array;
   export function readdirSync(path: string): string[];
   export function statSync(path: string): { isDirectory(): boolean; size: number };
-  export function openSync(path: string, flags: string): number;
+  export function lstatSync(path: string): { isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean; size: number };
+  export function fstatSync(fd: number): { isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean; size: number };
+  export function realpathSync(path: string): string;
+  export function symlinkSync(target: string, path: string): void;
+  export const constants: { O_RDONLY: number; O_NOFOLLOW: number };
+  export function openSync(path: string, flags: string | number): number;
   export function closeSync(fd: number): void;
   export function readSync(
     fd: number,

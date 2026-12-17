@@ -80,6 +80,12 @@ export function lookupRecordedStrategy(input: {
         item.datasetVersion === version && item.provenance.id === input.record.provenanceId,
     );
   if (!manifest) {
+    const sameDataset = input.record.datasetId
+      ? input.store.list().some((item) => item.datasetId === input.record.datasetId)
+      : false;
+    if (!sameDataset && input.record.baselineMix) {
+      return { kind: "miss", reason: "no-dataset", detail: "not-in-browser-store", handKey };
+    }
     return {
       kind: "miss",
       reason: input.store.list().length === 0 ? "no-dataset" : "unknown-required-field",

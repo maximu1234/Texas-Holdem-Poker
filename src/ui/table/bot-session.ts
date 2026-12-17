@@ -17,6 +17,7 @@ import {
   BOT_SMALL_BLIND,
   type SeatRecord,
 } from "./bot-presets.js";
+import { studyBotCheck } from "../../academy/study-deal.js";
 import { nextDeal } from "./next-deal.js";
 import { isLegalSize, type SizeLimits } from "./presets.js";
 
@@ -635,7 +636,8 @@ export class BotSession {
       }
       let action: BotAction;
       try {
-        action = this.#decideFn(view, {
+        const scripted = this.#studyDeck ? studyBotCheck(view) : null;
+        action = scripted ?? this.#decideFn(view, {
           archetype: seat.archetype,
           difficulty: this.#difficulty,
           random: this.#decisionRandom,

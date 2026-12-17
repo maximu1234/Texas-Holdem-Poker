@@ -518,7 +518,7 @@ Tag opponent or population → view deviations from baseline → practice exploi
 
 ### 14.6 Real-hand review (optional)
 
-Import external hand history → rebuild frame observations → grade under R5 → feed transfer axes only from those records.
+Import the local JSON action list described in §19 → replay it in the engine → grade each hero decision from that street's frame → feed transfer axes only from those records. A poker-site file is not imported.
 
 ---
 
@@ -611,9 +611,9 @@ Import external hand history → rebuild frame observations → grade under R5 �
 
 ---
 
-## 19. Owner Decisions (open — do not invent answers)
+## 19. Owner Decisions
 
-Status of each: **unresolved** until the owner decides.
+The questions below stay unanswered until an owner decision is recorded. Decisions recorded after the table are closed. Unset numbers are not invented.
 
 | ID | Decision |
 | --- | --- |
@@ -630,9 +630,17 @@ Status of each: **unresolved** until the owner decides.
 | **OD-11** | Mastery threshold / SRS parameter policy (owner-tuned vs suggested defaults to be reviewed)? |
 | **OD-12** | Whether to invest in external hand-history import for transfer analytics? |
 
-The owner separately approved a localhost reader for one unpublished flop package. That reader is an access path for the pilot. It does not select IndexedDB, OpFS, or a user-selected directory, so OD-3 stays unresolved. It does not close C2.
+The published library is stored by the localhost read-only helper. That is the OD-3 decision for this library. IndexedDB, OpFS, and a user-selected directory are not the store. Package metadata is hashed at open. A symlink is not followed. A stopped process does not change a saved grade, and starting the process again reads the same package.
 
-The owner later accepted that one flop as a limited prototype for educational grading: membership only, `mixed-ok` when the action is present and `ungraded` otherwise. That grant does not close OD-4, OD-5, or OD-12, does not add numeric thresholds, and does not change the dataset quality label to `solver-gto`. The sealed package keeps `studyAuthorization.allowed` false. The learning cycle applies the grant to a copied provenance.
+OD-4 thresholds stay unset. Numeric EV loss is stored only when the node has a finite EV for every compared action in one unit. The sealed package and the heads-up preflop shelf are frequencies without EV, so they do not gain an EV loss or an `optimal` / `inaccurate` / `blunder` grade. MB-02 is membership: frequency greater than zero at the exact chip size.
+
+OD-9 pins the stored decision, its snapshot, and earlier archive frames. A backup merge uses the same pin: an identical body is skipped, and a different body is refused before any write. OD-10 is exact chip equality; a nearby size stays unmapped. OD-5's opportunity count stays unset, so leak clusters are not created. A decision frame does not include a later street.
+
+OD-12 is a local JSON action list for `hu-cash` and `6max-cash`: id, blinds, stacks, button, hero seat, two hole cards per seat, a board of 0, 3, 4, or 5 cards, and an ordered action list with street, seat, type, and integer `toChips` for a bet or raise. The list is replayed by the game engine. Hero decisions are graded from the frame of that action. An unfinished list, an illegal action, a repeated card, or another format stores nothing. A poker-site hand-history file is not a supported format.
+
+The owner accepted C4 in the narrow scope: one studied line through all four streets on `iter640`, historical records kept, no substitution of a missing strategy, and `mixed-ok` as membership rather than optimality. C3 is technically complete for that prototype. The sealed package keeps `studyAuthorization.allowed` false. The learning cycle applies the educational grant to a copied provenance. The quality label stays `solver-approximation`.
+
+The pilot host reports decision nodes, present hands, and absent hand slots as three counts. On this package `manifest.nodeCount` repeats the present-hand count. A heads-up postflop request for version `iter640` uses that host. It does not fall through to another dataset or to a heuristic baseline. A saved decision keeps its stored grade when the package is stopped, replaced, or absent. On the study hand, the learning cycle grades the flop root, the turn node `flop/HU_BB:check/HU_BTN:check/turn:3c`, and the river node `flop/HU_BB:check/HU_BTN:check/turn:3c/HU_BB:check/HU_BTN:check/river:4c` from this same package. A path that is not in the package stays ungraded. This acceptance does not start S5 and does not label the package `solver-gto`.
 
 ---
 

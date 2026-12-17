@@ -1,6 +1,7 @@
 /**
  * Analytics v1. Lanes stay split by grading method.
- * OD-5 and OD-9 are unresolved, so leaks are not created and regrade does not run.
+ * OD-5's opportunity count is unset, so leaks are not created.
+ * Historical grades stay pinned: silent regrade does not run.
  * ICM monetary EV loss is a separate series from chip EV loss.
  */
 import type { LeakCluster } from "../persist/types.js";
@@ -9,7 +10,7 @@ import type { DecisionRecord } from "../strategy/types.js";
 /** Owner Decision OD-5 is unresolved. Do not substitute a sample size. */
 export const OD5_MIN_OPPORTUNITIES: null = null;
 
-/** Owner Decision OD-9 is unresolved. Do not invent a regrade policy. */
+/** Silent regrade stays off. A new look at the same decision does not replace the stored grade. */
 export const OD9_REGRADE_POLICY_ID: null = null;
 
 export interface LaneStats {
@@ -30,7 +31,7 @@ export interface AnalyticsReport {
   unlabeledAccuracy: null;
   byStreet: { street: string; method: string; n: number }[];
   leakGate: { leaks: LeakCluster[]; blockedReason: "od-5-unresolved" };
-  regrade: { applied: false; reason: "od-9-unresolved" };
+  regrade: { applied: false; reason: "historical-grade-pinned" };
   calibration: { buckets: []; reason: "confidence-not-on-decision-record" };
   icmMonetaryEvLoss: { total: number | null; samples: number };
   chipEvLoss: { total: number | null; samples: number };
@@ -115,9 +116,9 @@ export function detectLeaks(): { leaks: LeakCluster[]; blockedReason: "od-5-unre
   return { leaks: [], blockedReason: "od-5-unresolved" };
 }
 
-export function attemptRegrade(): { applied: false; reason: "od-9-unresolved" } {
+export function attemptRegrade(): { applied: false; reason: "historical-grade-pinned" } {
   if (OD9_REGRADE_POLICY_ID !== null) {
-    throw new Error("OD-9 was marked unresolved");
+    throw new Error("silent regrade is forbidden");
   }
-  return { applied: false, reason: "od-9-unresolved" };
+  return { applied: false, reason: "historical-grade-pinned" };
 }

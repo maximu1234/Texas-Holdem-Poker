@@ -16,6 +16,26 @@ export interface LearningResolution {
 }
 
 /**
+ * Which published source owns this spot.
+ * The 6-max chart stays on the store. An explicit version other than the HU
+ * shelf or the postflop prototype also stays on the store. Heads-up preflop
+ * uses only the shelf. Heads-up postflop uses only the prototype version.
+ */
+export function publishedHuRoute(
+  spot: SpotKey,
+  config: { datasetVersion?: string },
+): "store" | "hu-preflop" | "hu-postflop" {
+  if (spot.format !== "hu-cash") return "store";
+  const version = config.datasetVersion;
+  if (spot.street === "preflop") {
+    if (version && version !== HU_PREFLOP_VERSION) return "store";
+    return "hu-preflop";
+  }
+  if (version && version !== PILOT_DATASET_VERSION) return "store";
+  return "hu-postflop";
+}
+
+/**
  * Pick one strategy source for a spot.
  * An explicit datasetVersion keeps the caller's store lookup, including the 6-max chart.
  * Heads-up play without a pinned version uses the HU preflop shelf or the postflop prototype.
@@ -27,7 +47,8 @@ export async function resolveLearningBaseline(input: {
   config: PermittedDecisionConfig;
   libraryUrl?: string;
 }): Promise<LearningResolution> {
-  if (input.config.datasetVersion || input.spot.format !== "hu-cash") {
+  const route = publishedHuRoute(input.spot, input.config);
+  if (route === "store") {
     return {
       lookup: input.store.getBaseline(
         input.spot,
@@ -41,7 +62,7 @@ export async function resolveLearningBaseline(input: {
     };
   }
 
-  if (input.spot.street === "preflop") {
+  if (route === "hu-preflop") {
     if (!input.store.get(HU_PREFLOP_ID, HU_PREFLOP_VERSION)) {
       input.store.publish(buildHuPreflopDataset());
     }

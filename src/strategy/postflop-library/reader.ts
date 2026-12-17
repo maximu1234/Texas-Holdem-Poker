@@ -8,10 +8,12 @@
  *   u64 uncompressed bytes, u64 compressed bytes,
  *   hand catalog (c1, c2, 4-byte key),
  *   96-byte node records, path blob, action blob, block table.
- * A node payload is hand-major f32 plus an absent bitset. Bit 1 means the
- * non-negative sum is at most 1e-12, which is a missing strategy.
+ * A node payload is hand-major f32 weights plus an absent bitset. A positive
+ * finite sum is returned as probabilities. A non-positive sum is a missing
+ * strategy. A negative or non-finite weight is rejected, not clipped.
  */
 import { parseCard } from "../../domain/card.js";
+import { canonicalComboKey } from "../canonical.js";
 import { canonicalBoardKey } from "../postflop.js";
 import { spotFingerprint } from "../store.js";
 import type {
@@ -23,7 +25,7 @@ import type {
   StrategyProvenance,
 } from "../types.js";
 
-import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { inflateSync } from "node:zlib";
 
@@ -230,17 +232,46 @@ function parseRecord(bytes: Uint8Array, paths: Uint8Array, actions: Uint8Array):
   };
 }
 
-function jsonFile<T>(directory: string, name: string): T {
-  return JSON.parse(new TextDecoder().decode(readFileSync(`${directory}/${name}`))) as T;
+/** A package file is a regular file. A symlink is not followed. */
+function readNoFollow(file: string): Uint8Array {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const info = fstatSync(fd);
+    if (!info.isFile()) throw new Error("package file is not a regular file");
+    const bytes = new Uint8Array(info.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const got = readSync(fd, bytes, offset, bytes.length - offset, offset);
+      if (got <= 0) throw new Error("short read");
+      offset += got;
+    }
+    return bytes;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function assertListedHash(name: string, bytes: Uint8Array, integrity: IntegrityDoc): void {
+  const meta = integrity.files[name];
+  if (!meta) throw new Error(`${name} is missing from integrity`);
+  if (bytes.byteLength !== meta.bytes) throw new Error(`${name} size mismatch`);
+  if (sha256(bytes) !== meta.sha256) throw new Error(`${name} SHA-256 mismatch`);
 }
 
 /** Open a published package. Strategy blocks stay on disk. */
 export function openLibrary(directory: string): OpenedLibrary {
-  const manifest = jsonFile<DatasetManifest>(directory, "manifest.json");
-  const provenance = jsonFile<StrategyProvenance>(directory, "provenance.json");
-  const source = jsonFile<LibrarySource>(directory, "source.json");
-  const integrity = jsonFile<IntegrityDoc>(directory, "integrity.json");
-  const index = readFileSync(`${directory}/index.plib`);
+  const manifestBytes = readNoFollow(`${directory}/manifest.json`);
+  const provenanceBytes = readNoFollow(`${directory}/provenance.json`);
+  const sourceBytes = readNoFollow(`${directory}/source.json`);
+  const integrity = JSON.parse(new TextDecoder().decode(readNoFollow(`${directory}/integrity.json`))) as IntegrityDoc;
+  const index = readNoFollow(`${directory}/index.plib`);
+  assertListedHash("manifest.json", manifestBytes, integrity);
+  assertListedHash("provenance.json", provenanceBytes, integrity);
+  assertListedHash("source.json", sourceBytes, integrity);
+  assertListedHash("index.plib", index, integrity);
+  const manifest = JSON.parse(new TextDecoder().decode(manifestBytes)) as DatasetManifest;
+  const provenance = JSON.parse(new TextDecoder().decode(provenanceBytes)) as StrategyProvenance;
+  const source = JSON.parse(new TextDecoder().decode(sourceBytes)) as LibrarySource;
   const magic = new TextDecoder().decode(index.subarray(0, 8));
   if (magic !== MAGIC) throw new Error(`unexpected library magic ${magic}`);
   const cursor = new Cursor(index, 8);
@@ -286,41 +317,51 @@ export function openLibrary(directory: string): OpenedLibrary {
     records.push(record);
     byPath.set(record.path, i);
   }
-  const blockBytes = statSync(`${directory}/blocks.bin`).size;
-  const spanned = blocks.reduce((sum, block) => sum + block.compLen, 0);
-  if (spanned !== blockBytes) throw new Error("block table does not cover blocks.bin");
-  let covered = 0;
-  for (const block of blocks) {
-    if (block.fileOff !== covered) throw new Error("block table has a gap");
-    covered += block.compLen;
+  const listedBlocks = integrity.files["blocks.bin"];
+  if (!listedBlocks) throw new Error("blocks.bin is missing from integrity");
+  const blockFd = openSync(`${directory}/blocks.bin`, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const blockInfo = fstatSync(blockFd);
+    if (!blockInfo.isFile()) throw new Error("package file is not a regular file");
+    if (blockInfo.size !== listedBlocks.bytes) throw new Error("blocks.bin size mismatch");
+    const spanned = blocks.reduce((sum, block) => sum + block.compLen, 0);
+    if (spanned !== blockInfo.size) throw new Error("block table does not cover blocks.bin");
+    let covered = 0;
+    for (const block of blocks) {
+      if (block.fileOff !== covered) throw new Error("block table has a gap");
+      covered += block.compLen;
+    }
+    if (sourceSha !== source.gtoSha256 || sourceSha !== integrity.sourceSha256) {
+      throw new Error("source SHA-256 does not match across the package");
+    }
+    if (sourceSha !== manifest.provenance.contentHash || JSON.stringify(manifest.provenance) !== JSON.stringify(provenance)) {
+      throw new Error("manifest provenance does not match provenance.json");
+    }
+    if (iteration !== source.iteration) throw new Error("index iteration does not match the source");
+    if (integrity.decisionNodes !== nodeCount) throw new Error("decision node count mismatch");
+    if (integrity.presentHands !== manifest.nodeCount) throw new Error("present hand count mismatch");
+    if (integrity.regretsCopied !== 0) throw new Error("package claims copied regrets");
+    if (manifest.provenance.qualityLabel === "solver-gto") {
+      throw new Error("this package is not a solver-gto publication");
+    }
+    return {
+      directory,
+      manifest,
+      provenance,
+      source,
+      integrity,
+      records,
+      byPath,
+      handIndex,
+      blocks,
+      bytesRead: index.length,
+      blockFd,
+      cache: null,
+    };
+  } catch (error) {
+    closeSync(blockFd);
+    throw error;
   }
-  if (sourceSha !== source.gtoSha256 || sourceSha !== integrity.sourceSha256) {
-    throw new Error("source SHA-256 does not match across the package");
-  }
-  if (sourceSha !== manifest.provenance.contentHash || JSON.stringify(manifest.provenance) !== JSON.stringify(provenance)) {
-    throw new Error("manifest provenance does not match provenance.json");
-  }
-  if (iteration !== source.iteration) throw new Error("index iteration does not match the source");
-  if (integrity.decisionNodes !== nodeCount) throw new Error("decision node count mismatch");
-  if (integrity.presentHands !== manifest.nodeCount) throw new Error("present hand count mismatch");
-  if (integrity.regretsCopied !== 0) throw new Error("package claims copied regrets");
-  if (manifest.provenance.qualityLabel === "solver-gto") {
-    throw new Error("this package is not a solver-gto publication");
-  }
-  return {
-    directory,
-    manifest,
-    provenance,
-    source,
-    integrity,
-    records,
-    byPath,
-    handIndex,
-    blocks,
-    bytesRead: index.length,
-    blockFd: openSync(`${directory}/blocks.bin`, "r"),
-    cache: null,
-  };
 }
 
 export function closeLibrary(library: OpenedLibrary): void {
@@ -330,7 +371,7 @@ export function closeLibrary(library: OpenedLibrary): void {
 /** Recompute the sealed file hashes. This reads every strategy block. */
 export function verifySealed(library: OpenedLibrary): void {
   for (const [name, meta] of Object.entries(library.integrity.files)) {
-    const bytes = readFileSync(`${library.directory}/${name}`);
+    const bytes = readNoFollow(`${library.directory}/${name}`);
     if (bytes.length !== meta.bytes) throw new Error(`${name} size mismatch`);
     if (sha256(bytes) !== meta.sha256) throw new Error(`${name} SHA-256 mismatch`);
   }
@@ -398,22 +439,38 @@ function asF32(value: number): number {
   return slot[0]!;
 }
 
-function frequencies(payload: Uint8Array, hand: number, nhands: number, nactions: number): number[] | "absent" | "corrupt" {
+/** Positive finite weights become probabilities. Zero stays absent. A negative weight is rejected. */
+export function normalizeWeights(raw: readonly number[]): number[] | "absent" | "frequency" {
+  let sum = 0;
+  for (const value of raw) {
+    if (!Number.isFinite(value) || value < 0) return "frequency";
+    sum += value;
+  }
+  if (sum <= 1e-12) return "absent";
+  return raw.map((value) => asF32(value / sum));
+}
+
+function frequencies(
+  payload: Uint8Array,
+  hand: number,
+  nhands: number,
+  nactions: number,
+): number[] | "absent" | "absent-bit" | "frequency" {
   const bitset = Math.ceil(nhands / 8);
   const absent = (payload[3 + (hand >> 3)]! & (1 << (hand & 7))) !== 0;
   const floats = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
   const start = 3 + bitset + hand * nactions * 4;
-  let sum = 0;
+  if (start < 0 || start + nactions * 4 > payload.byteLength) return "frequency";
   const raw: number[] = [];
   for (let action = 0; action < nactions; action++) {
-    const value = floats.getFloat32(start + action * 4, true);
-    raw.push(value);
-    sum += Math.max(0, value);
+    raw.push(floats.getFloat32(start + action * 4, true));
   }
-  const empty = sum <= 1e-12;
-  if (absent !== empty) return "corrupt";
-  if (absent) return "absent";
-  return raw.map((value) => asF32(Math.max(0, value) / sum));
+  const normalized = normalizeWeights(raw);
+  const empty = normalized === "absent";
+  if (absent !== empty) return normalized === "frequency" ? "frequency" : "absent-bit";
+  if (normalized === "frequency") return "frequency";
+  if (normalized === "absent") return "absent";
+  return normalized;
 }
 
 function nodeFrom(library: OpenedLibrary, record: NodeRecord, handKey: string, freqs: number[]): StrategyNode {
@@ -453,14 +510,17 @@ export function lookupHand(
   if (spotFingerprint(spotFor(library, record)) !== spotFingerprint(spot)) {
     return { kind: "miss", reason: "node-missing", detail: "spot-fingerprint" };
   }
-  const hand = library.handIndex.get(handKey);
+  const canonicalHand = canonicalComboKey(handKey);
+  if (!canonicalHand) return { kind: "miss", reason: "hand-key-missing", detail: "unknown-hand" };
+  const hand = library.handIndex.get(canonicalHand);
   if (hand === undefined) return { kind: "miss", reason: "hand-key-missing", detail: "unknown-hand" };
   const raw = inflateBlock(library, record.blockIndex);
   const payload = raw.subarray(record.rawOff, record.rawOff + record.rawLen);
   const freqs = frequencies(payload, hand, record.nhands, record.nactions);
-  if (freqs === "corrupt") return { kind: "miss", reason: "validation-failed", detail: "absent-bit" };
+  if (freqs === "absent-bit") return { kind: "miss", reason: "validation-failed", detail: "absent-bit" };
+  if (freqs === "frequency") return { kind: "miss", reason: "validation-failed", detail: "frequency" };
   if (freqs === "absent") return { kind: "miss", reason: "hand-key-missing", detail: "absent-strategy" };
-  return { kind: "hit", node: nodeFrom(library, record, handKey, freqs), provenance: library.provenance };
+  return { kind: "hit", node: nodeFrom(library, record, canonicalHand, freqs), provenance: library.provenance };
 }
 
 /** Materialize the present hands of a small package. The full solve does not fit in a Map. */
@@ -475,7 +535,9 @@ export function materializePresent(library: OpenedLibrary): StrategyNode[] {
     for (const [handKey, hand] of library.handIndex) {
       const freqs = frequencies(payload, hand, record.nhands, record.nactions);
       if (freqs === "absent") continue;
-      if (freqs === "corrupt") throw new Error(`absent bit mismatch at ${record.path} ${handKey}`);
+      if (freqs === "absent-bit" || freqs === "frequency") {
+        throw new Error(`strategy rejected at ${record.path} ${handKey}`);
+      }
       nodes.push(nodeFrom(library, record, handKey, freqs));
     }
   }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { studyDeck } from "../../src/academy/study-deal.js";
 import { seededRandomSource } from "../../src/domain/random.js";
 import { Hand } from "../../src/engine/hand.js";
 import { observe } from "../../src/observation/observe.js";
@@ -95,6 +96,56 @@ describe("TrainerPort режимы и выключение", () => {
     });
     expect(closed.recommendationRu).toBeNull();
     expect(closed.factLines.join(" ")).not.toMatch(/Модель предлагает/);
+  });
+
+  it("не выдаёт эвристику за стратегию, пока библиотечный ход ещё текущий", () => {
+    const hand = new Hand({
+      stacks: [200, 200],
+      button: 1,
+      smallBlind: 1,
+      bigBlind: 2,
+      deck: studyDeck(),
+    });
+    hand.act({ seat: 1, type: "raise", to: 5 });
+    hand.act({ seat: 0, type: "call" });
+    const view = observe(hand, 0, { frame: hand.frameCount() - 1 });
+    const port = new TrainerPort();
+    port.build({
+      observation: view,
+      isHeroToAct: true,
+      handKey: "lib",
+      logLength: view.actions.length,
+      withholdRecommendation: true,
+      withholdKind: "library",
+    });
+    port.captureHeroDecisionPoint(view, "lib");
+    const still = port.build({
+      observation: view,
+      isHeroToAct: true,
+      handKey: "lib",
+      logLength: view.actions.length,
+      withholdRecommendation: true,
+      withholdKind: "library",
+    });
+    expect(still.recommendationRu).toBeNull();
+    expect(still.alternativeLines).toEqual([]);
+    expect(still.statusRu).toMatch(/библиотека HU/);
+
+    const plain = new TrainerPort();
+    plain.build({
+      observation: view,
+      isHeroToAct: true,
+      handKey: "plain",
+      logLength: view.actions.length,
+    });
+    plain.captureHeroDecisionPoint(view, "plain");
+    const kept = plain.build({
+      observation: view,
+      isHeroToAct: true,
+      handKey: "plain",
+      logLength: view.actions.length,
+    });
+    expect(kept.recommendationRu).toBeTruthy();
   });
 
   it("facts-only никогда не даёт recommendationRu", () => {

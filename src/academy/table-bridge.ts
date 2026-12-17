@@ -136,16 +136,24 @@ export function academyNoteFromRecord(record: {
   datasetVersion?: string;
   provenanceId?: string;
   qualityLabel?: string;
+  baselineMix?: { actions: Array<{ type: string; frequency: number; toChips?: number }> } | null;
   grading: { grade: string; method: string; unavailableReason?: string };
 }): string {
   const version = record.datasetVersion ?? "версия не указана";
   const dataset = record.datasetId ?? "датасет не указан";
   const quality = record.qualityLabel ?? "статус не получен";
-  if (record.grading.method === "solver-frequency") {
-    return `Солверное приближение, ${dataset}, версия ${version}, ${quality}. Оценка: ${record.grading.grade}. EV нет.`;
+  if (record.grading.unavailableReason === "unmapped-action" && record.baselineMix) {
+    const row = record.baselineMix.actions
+      .filter((action) => action.frequency > 0)
+      .map((action) => `${action.type}${action.toChips ?? ""} ${action.frequency}`)
+      .join(", ");
+    return `Солверное приближение, ${dataset}, версия ${version}, ${quality}. Узел найден. Этого размера в опубликованном ряду нет, поэтому оценка не выставлена. Это не ошибка и не отсутствие стратегии узла. Ряд: ${row || "нет положительных частот"}. Сходимость не заявлена. EV нет.`;
+  }
+  if (record.grading.method === "solver-frequency" && record.grading.grade === "mixed-ok") {
+    return `Солверное приближение, ${dataset}, версия ${version}, ${quality}. Оценка: ${record.grading.grade}. Действие есть в опубликованном ряду. Это не оптимальность и не точный эталон. Сходимость не заявлена. EV нет.`;
   }
   if (record.grading.grade === "ungraded") {
-    return `Оценка не выставлена (${record.grading.unavailableReason ?? "причина не указана"}). ${dataset}, версия ${version}.`;
+    return `Оценка не выставлена (${record.grading.unavailableReason ?? "причина не указана"}). ${dataset}, версия ${version}. Подходящей стратегии нет, поэтому действие не называется ошибкой. Частоты не подставлены.`;
   }
   return `Учебная оценка, ${dataset}, версия ${version}. ${record.grading.grade}.`;
 }

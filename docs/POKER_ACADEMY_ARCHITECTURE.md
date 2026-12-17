@@ -46,7 +46,7 @@ This document describes how the Academy is built as a **modular local applicatio
      └──────────┬──────────┘       └──────────┬──────────┘
                 │                             │
      ┌──────────▼─────────────────────────────▼──────────┐
-     │ Persistence (IndexedDB / OpFS / files — see §10)  │
+     │ Persistence (learning adapter and OD-3 host — §10) │
      └───────────────────────────────────────────────────┘
 
      ┌─────────────────────┐     ┌──────────────────────────┐
@@ -679,7 +679,7 @@ Statements about “allowed integration” are **not** legal advice. Categorical
 
 ### 7.4 Recommended ingestion path
 
-**Default:** locally produced exports from a zero-cost tool, or an open dataset under its own license → validator → atomic publish → IndexedDB/OpFS/user directory per OD-3.  
+**Default:** locally produced exports from a zero-cost tool, or an open dataset under its own license → validator → atomic publish → the localhost helper chosen for OD-3. Learning records stay in the storage adapter.  
 Secondary: hand-authored JSON with `educational-chart` / `heuristic`.  
 Paid vendor cloud APIs and paid databases are out of scope. A local optional upload, if a candidate tool has one, stays off unless the owner gives a separate permission.
 
@@ -700,9 +700,11 @@ Before numeric EV loss:
 
 Else `evLossAvailable: false` with reason — not a fake 0.
 
-Indifference (`δ_indiff`) and numerical tolerance (`ε_num`) live in versioned grading policy (OD-4). Frequency floor `ε_freq` gates `mixed-ok` / `inMix`.
+Indifference (`δ_indiff`) and numerical tolerance (`ε_num`) live in versioned grading policy (OD-4). Those numbers are unset. Frequency membership follows MB-02: frequency greater than zero at the exact chip size. `ε_freq` is unset, so it does not create an `inaccurate` grade.
 
-Heuristic S1–S5 never fills solver EV loss fields.
+When `evByAction` has a finite value for every compared action and `evUnit` is set, EV loss is `max(EV) − EV(chosen)`. The grade stays `mixed-ok` or `ungraded` while OD-4 thresholds are null. A missing or partial table sets `evLossAvailable` false and does not store zero. The sealed `iter640` blocks store hand-major weights and an absent bitset. They do not store EV. The heads-up preflop shelf is the same. Reading EV out of the existing `.gto` would be a new package version and was not run. The sealed files stay unchanged.
+
+Heuristic scoring never fills solver EV loss fields.
 
 ---
 
@@ -747,17 +749,17 @@ Economic quantities: Chip EV; ICM monetary EV (ex-bounty); Bounty value; Total m
 | OpFS | Larger caches when available | Not everywhere; permission/origin scoped; verify before depending |
 | User-selected directory (FS Access API) / Desktop Bridge later | Large libraries | Requires user gesture; not available in all contexts; optional |
 
-Architecture uses a **Storage Adapter** interface so backends can change. Do **not** promise that IndexedDB alone is sufficient for multi-GB trees. OD-3 chooses preference.
+Architecture uses a **Storage Adapter** interface so backends can change. The published multi-GB library does not use IndexedDB. OD-3 for that library is the localhost helper below. Learning records stay in the adapter. A merge of a backup applies the same historical pin as an ordinary save: an identical decision, snapshot, or earlier archive frame is left as stored, and a different body is refused before the adapter writes.
 
 ### 10.2.1 Pilot library host
 
 The owner approved a read-only process for one unpublished heads-up flop package. The page calls `http://127.0.0.1:4737`. The process binds to `127.0.0.1` and opens only `~/Library/Application Support/Personal Poker Academy/library/packages/<datasetId>/<datasetVersion>/`. A request cannot name a filesystem path. Raw solver saves stay in `~/PokerData/GTOpen/` and a study lookup does not open them.
 
-`GET /v1/health` lists the packages the process could open. `POST /v1/lookup` requires `datasetId`, `datasetVersion`, `handKey`, and `spot`. The body is a `StrategyNode` with its provenance, or a closed miss. A stopped process, a missing package, a missing version, a damaged package, a block read error, a malformed request, and an absent or zero-sum hand stay misses. The client keeps no frequencies from a miss and does not fill a zero mix or an even mix.
+`GET /v1/health` lists the packages the process could open. Each open package reports `decisionNodes`, `presentHands`, and `absentHandSlots` separately. For this pilot, `manifest.nodeCount` repeats `presentHands`; it is not the decision-node count. `POST /v1/lookup` requires `datasetId`, `datasetVersion`, `handKey`, and `spot`. A combo key is compared in canonical order, so `2d2h` is the same hand as `2h2d`. The body is a `StrategyNode` with its provenance, or a closed miss. Stored weights are normalized only when every weight is finite and non-negative and their sum is positive. A zero sum stays absent. A negative or non-finite weight is `validation-failed` and is not clipped into another mix. A stopped process, a missing package, a missing version, a damaged package, a block-read error, a malformed spot, a path that leaves the library root, and an absent hand stay misses. A package file that is a symlink is not opened. The directory's real path must stay inside the root. At open, `manifest.json`, `provenance.json`, `source.json`, and `index.plib` are checked against `integrity.json`. `blocks.bin` must match the recorded size; each block's SHA-256 is checked when that block is read. The process accepts a loopback `Host` and a loopback browser origin only. The client keeps no frequencies from a miss, rejects a returned mix that does not sum to one, and does not fill a zero mix. An even mix that does sum to one is a real mix. The recorded `.gto` path is not opened; GTOpen does not need to be running.
 
-Run it with `npm run library-host`. The pilot browser is Chromium. Safari is outside this stage. The package stays `solver-approximation`. The host does not close OD-3, C2, or C3.
+Run it with `npm run library-host`. The pilot browser is Chromium. Safari is outside this stage. The package stays `solver-approximation`. This host is the OD-3 store for the library. C3 is technically complete for the narrow prototype. C4 is accepted in the narrow scope recorded in the roadmap. S5 has not started.
 
-The learning cycle may grade a heads-up decision against this prototype. `processDecision` asks the host with the decision-time spot and the pinned version `iter640`. A hit copies provenance and sets `studyAuthorization.allowed` on that copy. The sealed file stays unauthorized. A miss stays `ungraded`. On a heads-up table the trainer does not show its heuristic recommendation for that same decision; facts-only remains a separate mode. The 6-max chart table is unchanged. The separate HU preflop shelf `hu-cash-preflop-shelf1` version `iter12800` matches only its solved action sequence: unopened, open 2.5bb, 3-bet 10bb, 4-bet 40bb. Another price or sequence is a miss. It is not mixed with `edu-6max-cash-preflop-100bb` version `1.0.0`, and a HU decision does not update a 6-max curriculum axis. Empty line tags declared by the prototype are looked up by the canonical action path. An undeclared empty tag still flags `line-tag-outside-library`.
+The learning cycle may grade a heads-up decision against this prototype. `processDecision` asks the host for an unpinned heads-up postflop spot, or for one explicitly pinned to `iter640`, and does not ask `StrategyStore` for that spot. A hit copies provenance and sets `studyAuthorization.allowed` on that copy. The sealed file stays unauthorized. A miss stays `ungraded`. `academyAdvise` is synchronous and does not call the host. For a heads-up postflop spot that belongs to this prototype it returns a library miss and does not grade that spot with the trainer heuristic. Reopening a saved decision reads the stored record and does not recompute it from the current package. On a heads-up table the trainer does not show its heuristic recommendation for that decision; facts-only remains a separate mode. The 6-max chart table is unchanged. The separate HU preflop shelf `hu-cash-preflop-shelf1` version `iter12800` matches only its solved action sequence: unopened, open 2.5bb, 3-bet 10bb, 4-bet 40bb. Another price or sequence is a miss. It is not mixed with `edu-6max-cash-preflop-100bb` version `1.0.0`, and a HU decision does not update a 6-max curriculum axis. Empty line tags declared by the prototype are looked up by the canonical action path. An undeclared empty tag still flags `line-tag-outside-library`. `postflopLibraryIsComplete` is true only for `all-visited-decision-nodes` without a listed-path or not-a-full-tree limit. One board can satisfy that import scope. It does not mean every flop is present. The study hand reaches three stored nodes of this tree: flop path `flop`, turn path `flop/HU_BB:check/HU_BTN:check/turn:3c`, and river path `flop/HU_BB:check/HU_BTN:check/turn:3c/HU_BB:check/HU_BTN:check/river:4c`. The bot checks only on those continuations. Another size, such as a bet to 8 chips, stays a miss.
 
 Hand archive (A4b) is separate from the decision log (A4): log stores DecisionRecords/snapshots; archive stores full replay frames.
 

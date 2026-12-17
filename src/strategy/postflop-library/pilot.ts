@@ -2,7 +2,7 @@ import { parseCards } from "../../domain/card.js";
 import { canonicalBoardKey, type PostflopLibrary } from "../postflop.js";
 import type { SpotKey, StrategyProvenance } from "../types.js";
 
-/** One unpublished flop. Solver approximation used for educational grading, not a standard. */
+/** One unpublished flop tree. Educational grading uses it through the local host, not as a standard. */
 export const PILOT_DATASET_ID = "hu-cash-srp-ahkd2c-b50";
 export const PILOT_DATASET_VERSION = "iter640";
 export const LIBRARY_HOST_PORT = 4737;

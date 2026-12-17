@@ -1,6 +1,7 @@
 import type { DecisionRecord, DecisionSnapshot } from "../strategy/types.js";
 import type { StorageAdapter } from "./adapter.js";
 import { assertImportableBackup, sanitizeBackup } from "./backup.js";
+import { assertArchiveGrowth, pinDecision, pinSnapshot, stageHistoricalMerge } from "./pin.js";
 import { MemoryStorageAdapter } from "./memory.js";
 import {
   ACADEMY_SETTINGS_DEFAULT,
@@ -42,7 +43,8 @@ function writeJson(key: string, value: unknown): void {
 }
 
 /**
- * Thin A2 localStorage adapter. Large trees should use IndexedDB (OD-3).
+ * Thin A2 localStorage adapter for learning records.
+ * The published library is the localhost helper (OD-3), not this adapter.
  * Falls back to in-memory when localStorage is missing (Node tests).
  */
 export class LocalStorageAdapter implements StorageAdapter {
@@ -80,6 +82,7 @@ export class LocalStorageAdapter implements StorageAdapter {
   async appendDecision(record: DecisionRecord) {
     if (this.#useFallback()) return this.#fallback.appendDecision(record);
     const list = readJson<DecisionRecord[]>("decisions") ?? [];
+    if (pinDecision(list, record) === "same") return;
     list.push(record);
     writeJson("decisions", list);
   }
@@ -90,6 +93,7 @@ export class LocalStorageAdapter implements StorageAdapter {
   async saveSnapshot(snapshot: DecisionSnapshot) {
     if (this.#useFallback()) return this.#fallback.saveSnapshot(snapshot);
     const map = readJson<Record<string, DecisionSnapshot>>("snapshots") ?? {};
+    if (pinSnapshot(map[snapshot.id], snapshot) === "same") return;
     map[snapshot.id] = snapshot;
     writeJson("snapshots", map);
   }
@@ -101,6 +105,8 @@ export class LocalStorageAdapter implements StorageAdapter {
   async saveArchive(entry: HandArchiveEntry) {
     if (this.#useFallback()) return this.#fallback.saveArchive(entry);
     const map = readJson<Record<string, HandArchiveEntry>>("archives") ?? {};
+    const existing = map[entry.id];
+    if (existing) assertArchiveGrowth(existing, entry);
     map[entry.id] = entry;
     writeJson("archives", map);
   }
@@ -135,28 +141,42 @@ export class LocalStorageAdapter implements StorageAdapter {
 
   async importBackup(backup: AcademyBackup, mode: "merge" | "replace") {
     assertImportableBackup(backup);
-    if (this.#useFallback()) return this.#fallback.importBackup(backup, mode);
-    if (mode === "replace") {
-      writeJson("decisions", []);
-      writeJson("snapshots", {});
-      writeJson("archives", {});
-    }
-    await this.savePlayerModel(backup.playerModel);
-    await this.saveSettings(backup.settings);
-    let imported = 0;
-    let skipped = 0;
-    const existing = new Set((await this.listDecisions()).map((d) => d.id));
-    for (const d of backup.decisions) {
-      if (existing.has(d.id)) {
-        skipped += 1;
-        continue;
+    const store = ls();
+    if (!store) return this.#fallback.importBackup(backup, mode);
+    const snapRecord =
+      mode === "replace" ? {} : (readJson<Record<string, DecisionSnapshot>>("snapshots") ?? {});
+    const archRecord =
+      mode === "replace" ? {} : (readJson<Record<string, HandArchiveEntry>>("archives") ?? {});
+    const staged = stageHistoricalMerge(
+      {
+        decisions: mode === "replace" ? [] : ((await this.listDecisions()) ?? []),
+        snapshots: new Map(Object.entries(snapRecord)),
+        archives: new Map(Object.entries(archRecord)),
+      },
+      backup,
+    );
+    const keys = [
+      PREFIX + "decisions",
+      PREFIX + "snapshots",
+      PREFIX + "archives",
+      PREFIX + "player-model",
+      PREFIX + "settings",
+    ];
+    const previous = new Map(keys.map((key) => [key, store.getItem(key)]));
+    try {
+      store.setItem(PREFIX + "decisions", JSON.stringify(staged.decisions));
+      store.setItem(PREFIX + "snapshots", JSON.stringify(Object.fromEntries(staged.snapshots)));
+      store.setItem(PREFIX + "archives", JSON.stringify(Object.fromEntries(staged.archives)));
+      store.setItem(PREFIX + "player-model", JSON.stringify(backup.playerModel));
+      store.setItem(PREFIX + "settings", JSON.stringify(backup.settings));
+    } catch (error) {
+      for (const [key, value] of previous) {
+        if (value == null) store.removeItem(key);
+        else store.setItem(key, value);
       }
-      await this.appendDecision(d);
-      imported += 1;
+      throw error;
     }
-    for (const s of backup.snapshots) await this.saveSnapshot(s);
-    for (const a of backup.archives) await this.saveArchive(a);
-    return { imported, skipped };
+    return { imported: staged.imported, skipped: staged.skipped };
   }
 }
 

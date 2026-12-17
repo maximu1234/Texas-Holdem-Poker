@@ -51,6 +51,7 @@ import {
 import { icmEquities } from "../../math/icm.js";
 import { coverageMap, postflopPracticeSpots } from "../../strategy/postflop.js";
 import { STUDY_DEAL_ID } from "../../academy/study-deal.js";
+import { HandImportPanel } from "./HandImportPanel.js";
 import { LibraryQueryPanel } from "./LibraryQueryPanel.js";
 import { EDUCATIONAL_6MAX_PREFLOP_VERSION } from "../../strategy/datasets/educational-6max-preflop.js";
 import type { DecisionRecord } from "../../strategy/types.js";
@@ -627,6 +628,13 @@ export function AcademyHubScreen() {
         </button>
       </p>
       <LibraryQueryPanel />
+      <HandImportPanel
+        store={runtime.store}
+        adapter={runtime.adapter}
+        onImported={() => {
+          void runtime.adapter.listDecisions().then(setRecords);
+        }}
+      />
 
       <section className="academy-hub__section" data-testid="study-path">
         <h2>Учебный путь</h2>

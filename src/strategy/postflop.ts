@@ -203,21 +203,19 @@ export function coverageMap(store: StrategyStore): CoverageMapEntry[] {
   }));
 }
 
-/** listed-paths and the mere presence of postflopCoverage are not a full library. */
+/**
+ * True only when this manifest imported every visited decision node.
+ * listed-paths, a missing scope, and not-a-full-tree are incomplete imports.
+ * A single board can still be a complete import of that board. This is not
+ * a claim that every flop, stack, or pot type exists.
+ */
 export function postflopLibraryIsComplete(manifest: DatasetManifest): boolean {
   if (!manifest.postflopCoverage) return false;
   const scope = manifest.provenance.params.importScope;
-  if (scope === "listed-paths") return false;
-  if (
-    manifest.limitations.some(
-      (item) =>
-        item === "import-scope:listed-paths" ||
-        item === "not-a-full-tree" ||
-        item.includes("not-a-full-tree"),
-    )
-  ) {
-    return false;
-  }
+  const listed = manifest.limitations.some(
+    (item) => item === "import-scope:listed-paths" || item.includes("not-a-full-tree"),
+  );
+  if (scope === "listed-paths" || listed) return false;
   return scope === "all-visited-decision-nodes";
 }
 

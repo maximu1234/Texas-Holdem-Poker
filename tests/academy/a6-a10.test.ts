@@ -247,7 +247,7 @@ describe("A6–A10", () => {
       "solver-frequency",
     ]);
     expect(detectLeaks().leaks).toEqual([]);
-    expect(attemptRegrade()).toEqual({ applied: false, reason: "od-9-unresolved" });
+    expect(attemptRegrade()).toEqual({ applied: false, reason: "historical-grade-pinned" });
     const shown = separateEconomicDisplays({ chipEv: 1.5, icmMonetaryEv: 4 });
     expect(shown.combined).toBeNull();
     expect(shown.chipEv).not.toBe(shown.icmMonetaryEv);

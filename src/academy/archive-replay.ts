@@ -1,4 +1,5 @@
 import type { Card } from "../domain/card.js";
+import { chipsInPlay } from "../observation/observe.js";
 import type { ObservedLogEntry, PlayerObservation } from "../observation/types.js";
 import type { HandArchiveEntry } from "../persist/types.js";
 import type { DecisionSnapshot } from "../strategy/types.js";
@@ -110,7 +111,7 @@ function describeFrame(observation: PlayerObservation, graded: boolean): ReplayF
     frame: observation.frame,
     graded,
     streetRu: STREET_RU[observation.street],
-    pot: observation.pot,
+    pot: chipsInPlay(observation),
     toCall: observation.toCall,
     hole: notation(observation.holeCards),
     board: observation.board.length === 0 ? "нет" : notation(observation.board),

@@ -25,6 +25,8 @@ export function applyDecisionToPlayerModel(
   model: PlayerModel,
   record: DecisionRecord,
 ): PlayerModel {
+  // Only the 6-max chart has curriculum axes. HU stays in the decision log.
+  if (record.spot.format !== "6max-cash") return model;
   return applyLayerEvidence(model, {
     evidenceId: `decision:${record.id}:application`,
     nodeId: curriculumNodeHint(record),
@@ -139,6 +141,7 @@ function axisIdFromRecord(record: DecisionRecord): string {
 }
 
 export function curriculumNodeHint(record: DecisionRecord): string {
+  if (record.spot.format !== "6max-cash") return "out-of-curriculum";
   if (record.spot.street === "preflop" && typeof record.spot.line === "string") {
     return `cash6-preflop-${record.spot.line}`;
   }

@@ -65,11 +65,9 @@ describe("полный учебный цикл", () => {
     cleanup();
     render(<AcademyHubScreen />);
     await screen.findByTestId("decision-list");
-    fireEvent.click(screen.getByRole("button", { name: /fold · ungraded/ }));
+    fireEvent.click(screen.getByRole("button", { name: /fold ·/ }));
     const report = await screen.findByTestId("review-report");
-    expect(report.textContent ?? "").toMatch(/Format mismatch/);
-    expect(report.textContent ?? "").toMatch(/Причина ungraded/);
-    expect(report.textContent ?? "").toMatch(/Подходящий baseline отсутствует/);
+    expect(report.textContent ?? "").toMatch(/hu-cash-preflop-shelf1|солверн/i);
     expect(report.textContent ?? "").toMatch(/EV loss недоступен/);
     expect(report.textContent ?? "").not.toMatch(/\bGTO\b/i);
     expect(report.textContent ?? "").not.toMatch(/showdown/);

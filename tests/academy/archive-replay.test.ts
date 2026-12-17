@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildHandReplay } from "../../src/academy/archive-replay.js";
+import { chipsInPlay } from "../../src/observation/observe.js";
 import { openStoredReview } from "../../src/academy/review-open.js";
 import { parseCards } from "../../src/domain/card.js";
 import type { HandArchiveEntry } from "../../src/persist/types.js";
@@ -46,7 +47,8 @@ describe("просмотр сохранённых кадров", () => {
     expect(replay.frames.map((frame) => frame.frame)).toEqual([observation.frame]);
     expect(replay.frames[0]?.graded).toBe(true);
     expect(replay.frames[0]?.streetRu).toBe("Префлоп");
-    expect(replay.frames[0]?.pot).toBe(observation.pot);
+    expect(replay.frames[0]?.pot).toBe(chipsInPlay(observation));
+    expect(observation.pot).toBe(3);
     expect(replay.frames[0]?.hole).toBe("As Ah");
     expect(replay.frames[0]?.actions).toEqual([]);
     expect(replay.frames[0]?.actionsNoteRu).toMatch(/Несохранённые ходы не восстанавливаются/);

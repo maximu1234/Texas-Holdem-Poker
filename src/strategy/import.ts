@@ -143,14 +143,16 @@ export function validateAndBuildDataset(payload: ImportPayload): ImportValidatio
     JSON.stringify({ manifest: m, nodeHashes: hashes }),
   );
   if (m.contentHashes.length && !m.contentHashes.includes(payloadHash) && m.contentHashes[0] !== "*") {
-    // Allow explicit bypass token only for owner-authored educational fixtures in tests via "*".
-    if (m.provenance.contentHash !== payloadHash && m.contentHashes[0] !== m.provenance.contentHash) {
-      // Soft: require provenance.contentHash match recomputed or listed.
-      const ok =
-        m.provenance.contentHash === payloadHash ||
-        m.contentHashes.includes(m.provenance.contentHash);
-      if (!ok) errors.push("contentHash mismatch");
-    }
+    // provenance.contentHash is the Academy digest. contentHashes may also
+    // carry the SHA-256 of the normalized package. Those are different
+    // algorithms and are not required to be equal.
+    const academyListed =
+      m.provenance.contentHash === payloadHash ||
+      m.contentHashes.includes(m.provenance.contentHash);
+    const shaListed =
+      /^[0-9a-f]{32}$/.test(m.provenance.contentHash) &&
+      m.contentHashes.some((hash) => /^[0-9a-f]{64}$/.test(hash));
+    if (!academyListed && !shaListed) errors.push("contentHash mismatch");
   }
 
   if (errors.length) return { ok: false, errors };

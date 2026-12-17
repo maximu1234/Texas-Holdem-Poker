@@ -661,22 +661,27 @@ Before a dataset becomes queryable:
 
 ### 7.3 Tool matrix (honesty)
 
-| Tool | Documented / typical technical path | Official integration assumed? | License | Manual import | Prohibited |
-| --- | --- | --- | --- | --- | --- |
-| **PioSOLVER** | Local UPI / saved trees / optional cloud API **if** owner has access | Only what vendor docs state for the owner's edition — **verify** | Owner must verify personal license terms | Save/export then import | Bundling binaries; scraping UI; redistributing solves; turning app into a service for others |
-| **GTO+** | Vendor save/export if provided | Do not assume undocumented API | **Verify EULA** | Manual export if available | Reverse engineering if forbidden; redistribution |
-| **HRC** | Tournament/ICM exports depend on edition | Manual/export-first until verified | **Verify** | Manual exports | Claiming ICM without provenance |
-| **ICMIZER-class** | UI + exports | Verify | **Verify** | If export exists | Scraping |
-| **Web study apps** | Usually no bulk API for this app | None assumed | Subscription data is not ours to bulk-extract | Owner may manually study notes | Scraping, credential abuse, redistributing DBs |
-| **Public educational charts** | JSON authoring | N/A | Only if license allows | In-app authoring | Relabeling as `solver-gto` |
+**Owner constraint.** The owner will not buy a solver license, subscription, paid API, or paid database. S1’s mandatory research list is GTOpen, TexasSolver, ART/GTO, Pokeria, Desktop Postflop, and Simple Preflop Holdem. None is an approved dependency. A public-page scan is recorded in the roadmap and is not a completed validation.
+
+| Tool | Role in S1 | License posture to verify | Prohibited assumption |
+| --- | --- | --- | --- |
+| **GTOpen** | Research candidate | Apache-2.0 claimed for code; a training dataset is claimed separately under CC BY 4.0 | Code license covers the dataset or neural-net weights; optional solve upload may be left on |
+| **TexasSolver** | Research candidate | AGPL-3.0 file; author FAQ also says embedding the source needs a commercial license | “Free for personal use” allows copying the source into this repository |
+| **ART/GTO** | Research candidate | Proprietary EULA; beta key then a paid license on the vendor page; free preflop ranges have a separate personal-use term | A beta or a free range pack is a perpetual local solver, or an open-source grant |
+| **Pokeria** | Research candidate | MIT claimed for the application and its vendored postflop engine | MIT covers bundled preflop ranges or other content |
+| **Desktop Postflop** | Research candidate | AGPL-3.0; development suspended | Free software may be vendored without AGPL duties |
+| **Simple Preflop Holdem** | Research candidate | Vendor page lists a paid yearly Windows license and internet activation | A free viewer or a paid solution pack makes the solver free |
+| **PioSOLVER, GTO+** | Not mandatory S1 candidates | Full use requires payment | They are available because they appear in older notes |
+| **HRC, ICMIZER-class, web study apps** | Not S1 candidates unless a zero-cost personal edition is shown | Verify; subscription data is not ours | Scraping or bulk extraction |
+| **Public educational charts** | Usable only under their own license and `educational-chart` / `heuristic` | Chart license, separate from any solver license | Relabeling as `solver-gto` |
 
 Statements about “allowed integration” are **not** legal advice. Categorical claims from marketing copy are forbidden; mark unknowns as Owner Decisions / `requires-external-validation`.
 
 ### 7.4 Recommended ingestion path
 
-**Default:** owner-exported trees/charts → validator → atomic publish → IndexedDB/OpFS/user directory per OD-3.  
+**Default:** locally produced exports from a zero-cost tool, or an open dataset under its own license → validator → atomic publish → IndexedDB/OpFS/user directory per OD-3.  
 Secondary: hand-authored JSON with `educational-chart` / `heuristic`.  
-Optional later: vendor cloud API with owner key (see §10.3).
+Paid vendor cloud APIs and paid databases are out of scope. A local optional upload, if a candidate tool has one, stays off unless the owner gives a separate permission.
 
 ---
 
@@ -743,6 +748,16 @@ Economic quantities: Chip EV; ICM monetary EV (ex-bounty); Bounty value; Total m
 | User-selected directory (FS Access API) / Desktop Bridge later | Large libraries | Requires user gesture; not available in all contexts; optional |
 
 Architecture uses a **Storage Adapter** interface so backends can change. Do **not** promise that IndexedDB alone is sufficient for multi-GB trees. OD-3 chooses preference.
+
+### 10.2.1 Pilot library host
+
+The owner approved a read-only process for one unpublished heads-up flop package. The page calls `http://127.0.0.1:4737`. The process binds to `127.0.0.1` and opens only `~/Library/Application Support/Personal Poker Academy/library/packages/<datasetId>/<datasetVersion>/`. A request cannot name a filesystem path. Raw solver saves stay in `~/PokerData/GTOpen/` and a study lookup does not open them.
+
+`GET /v1/health` lists the packages the process could open. `POST /v1/lookup` requires `datasetId`, `datasetVersion`, `handKey`, and `spot`. The body is a `StrategyNode` with its provenance, or a closed miss. A stopped process, a missing package, a missing version, a damaged package, a block read error, a malformed request, and an absent or zero-sum hand stay misses. The client keeps no frequencies from a miss and does not fill a zero mix or an even mix.
+
+Run it with `npm run library-host`. The pilot browser is Chromium. Safari is outside this stage. The package stays `solver-approximation`. The host does not close OD-3, C2, or C3.
+
+The learning cycle may grade a heads-up decision against this prototype. `processDecision` asks the host with the decision-time spot and the pinned version `iter640`. A hit copies provenance and sets `studyAuthorization.allowed` on that copy. The sealed file stays unauthorized. A miss stays `ungraded`. On a heads-up table the trainer does not show its heuristic recommendation for that same decision; facts-only remains a separate mode. The 6-max chart table is unchanged. The separate HU preflop shelf `hu-cash-preflop-shelf1` version `iter12800` matches only its solved action sequence: unopened, open 2.5bb, 3-bet 10bb, 4-bet 40bb. Another price or sequence is a miss. It is not mixed with `edu-6max-cash-preflop-100bb` version `1.0.0`, and a HU decision does not update a 6-max curriculum axis. Empty line tags declared by the prototype are looked up by the canonical action path. An undeclared empty tag still flags `line-tag-outside-library`.
 
 Hand archive (A4b) is separate from the decision log (A4): log stores DecisionRecords/snapshots; archive stores full replay frames.
 
@@ -845,7 +860,7 @@ Stats available from in-app logs vs requiring external HH import must be labeled
 | --- | --- | --- |
 | Deployment | Modular local SPA | Large libs need careful storage; no multi-user sync |
 | Baseline vs heuristic | Parallel lanes + explicit source | More UI complexity; honesty preserved |
-| Solvers | Import/UPI, not reimplement CFR | Dependency on owner licenses; incomplete coverage OK |
+| Solvers | Import from zero-cost local tools, not reimplement CFR and not buy a license | Incomplete coverage OK; code license is not a dataset license |
 | MTT | Separate objective + engine session | Longer roadmap; prevents cash contamination |
 | Bots | Keep archetypes | Not realistic GTO opponents unless later replaced |
 | LLM coach | Optional explanatory layer only, deferred | Avoid invented frequencies |
@@ -878,3 +893,4 @@ Knowledge content can be authored in parallel once curriculum IDs are stable.
 - Academy docs expand long-term vision (solvers, MTT, Player Model) but do not authorize weakening R5.  
 - Older `ROADMAP.md` version labels are historical; Academy ROADMAP is the planning instrument after owner approval.  
 - Shared vocabulary: `BaselineQualityLabel`, `EvidenceKind`, `SpotKey`, `PostflopLine`, `HeroActionTaken`, `StrategyMix`, `GradingResult`, `DecisionSnapshot`, `DecisionRecord`, `EconomicObjective`, OD-1…OD-12.
+- Solver research follows the owner constraint in SPEC §13 and the roadmap S1 list. Paid tools are not mandatory candidates. A code license is not a dataset license.

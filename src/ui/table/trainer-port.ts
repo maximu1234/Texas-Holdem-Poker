@@ -60,6 +60,13 @@ export interface TrainerBuildInput {
   handKey: string;
   /** Длина журнала действий — меняется после хода. */
   logLength: number;
+  /**
+   * 6-max chart study: hide the action suggestion until the hero has acted.
+   * Heads-up leaves this unset and keeps the existing trainer text.
+   */
+  withholdRecommendation?: boolean;
+  /** chart: 6-max row after the action. library: HU strategy stays outside this panel. */
+  withholdKind?: "chart" | "library";
 }
 
 function emptyNumbers(): TrainerPanelView["numbers"] {
@@ -178,6 +185,9 @@ export class TrainerPort {
 
     if (!input.observation || input.observation.phase !== "betting") {
       if (this.#revealed && mode !== "facts-only") {
+        if (input.withholdRecommendation) {
+          return this.#chartStudyView(base, this.#revealed.bundle, "Разбор последнего решения", input.withholdKind);
+        }
         return this.#viewFromBundle(base, this.#revealed.bundle, "advice", "Разбор последнего решения");
       }
       return {
@@ -197,7 +207,10 @@ export class TrainerPort {
     const bundle = advise(input.observation, { mode, level });
 
     if (!input.isHeroToAct) {
-      if (this.#revealed && mode === "decide-first") {
+      if (this.#revealed && (mode === "decide-first" || input.withholdRecommendation)) {
+        if (input.withholdRecommendation) {
+          return this.#chartStudyView(base, this.#revealed.bundle, "Ход сделан", input.withholdKind);
+        }
         return this.#viewFromBundle(base, this.#revealed.bundle, "advice", "Разбор вашего хода");
       }
       return {
@@ -227,7 +240,7 @@ export class TrainerPort {
       };
     }
 
-    if (mode === "immediate") {
+    if (mode === "immediate" && !input.withholdRecommendation) {
       this.#pending = null;
       return this.#viewFromBundle(base, bundle, "advice", "Совет на этот ход");
     }
@@ -246,7 +259,11 @@ export class TrainerPort {
       ...base,
       phase: "waiting-decision",
       titleRu: "Сначала ваш ход",
-      statusRu: "Сделайте действие за столом — затем тренер покажет сравнение с учебной моделью.",
+      statusRu: input.withholdKind === "library"
+        ? "Сделайте действие. Оценку даст библиотека HU; если спота нет, решение останется без оценки."
+        : input.withholdRecommendation
+          ? "Сделайте действие за столом. Строка чарта появится после хода."
+          : "Сделайте действие за столом — затем тренер покажет сравнение с учебной моделью.",
       factLines: neutralFacts,
       recommendationRu: null,
       alternativeLines: [],
@@ -297,6 +314,29 @@ export class TrainerPort {
     ).catch(() => {
       /* never block the table */
     });
+  }
+
+  #chartStudyView(
+    base: Pick<TrainerPanelView, "show" | "collapsed" | "mode" | "level">,
+    bundle: AdviceBundle,
+    titleRu: string,
+    kind: TrainerBuildInput["withholdKind"] = "chart",
+  ): TrainerPanelView {
+    return {
+      ...base,
+      phase: "advice",
+      titleRu,
+      statusRu:
+        kind === "library"
+          ? "Рекомендация тренера скрыта. Источник — библиотека HU. Если спота нет, оценка не выставляется."
+          : "Строка чарта показывается после хода и не содержит частот.",
+      factLines: bundle.explanationRu.facts.filter(
+        (line) => !/модель предлагает|предпочтительн/i.test(line),
+      ),
+      recommendationRu: null,
+      alternativeLines: [],
+      numbers: numbersFrom(bundle),
+    };
   }
 
   #viewFromBundle(

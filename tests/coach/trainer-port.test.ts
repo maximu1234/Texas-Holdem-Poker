@@ -59,6 +59,44 @@ describe("TrainerPort режимы и выключение", () => {
     expect(panel.recommendationRu).toBeTruthy();
   });
 
+  it("6-max скрывает рекомендацию до хода и не подменяет её после", () => {
+    const port = new TrainerPort();
+    port.setMode("immediate");
+    const view = facingView();
+    const before = port.build({
+      observation: view,
+      isHeroToAct: true,
+      handKey: "t6",
+      logLength: view.actions.length,
+      withholdRecommendation: true,
+    });
+    expect(before.recommendationRu).toBeNull();
+    expect(before.statusRu).toMatch(/после хода/);
+    expect(before.factLines.join(" ")).not.toMatch(/Модель предлагает/);
+
+    port.captureHeroDecisionPoint(view, "t6");
+    const after = port.build({
+      observation: view,
+      isHeroToAct: false,
+      handKey: "t6",
+      logLength: view.actions.length + 1,
+      withholdRecommendation: true,
+    });
+    expect(after.recommendationRu).toBeNull();
+    expect(after.alternativeLines).toEqual([]);
+    expect(after.statusRu).not.toMatch(/Модель предлагает/);
+
+    const closed = port.build({
+      observation: null,
+      isHeroToAct: false,
+      handKey: "t6",
+      logLength: view.actions.length + 1,
+      withholdRecommendation: true,
+    });
+    expect(closed.recommendationRu).toBeNull();
+    expect(closed.factLines.join(" ")).not.toMatch(/Модель предлагает/);
+  });
+
   it("facts-only никогда не даёт recommendationRu", () => {
     const port = new TrainerPort();
     port.setMode("facts-only");

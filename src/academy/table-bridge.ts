@@ -9,6 +9,7 @@ import { LocalStorageAdapter } from "../persist/local.js";
 import {
   buildEducational6maxPreflopDataset,
   EDUCATIONAL_6MAX_PREFLOP_ID,
+  EDUCATIONAL_6MAX_PREFLOP_VERSION,
 } from "../strategy/datasets/educational-6max-preflop.js";
 import { globalStrategyStore, type StrategyStore } from "../strategy/store.js";
 import type {
@@ -17,6 +18,9 @@ import type {
   PermittedDecisionConfig,
 } from "../strategy/types.js";
 import { processDecision, type ProcessDecisionInput } from "./learning-loop.js";
+import { reviewTableChart, type TableChartReview } from "./table-chart.js";
+
+export type { TableChartReview };
 
 export interface TableBridgeConfig {
   format: GameFormat;
@@ -25,6 +29,8 @@ export interface TableBridgeConfig {
   store?: StrategyStore;
   adapter?: StorageAdapter;
   datasetPrefs?: string[];
+  datasetVersion?: string;
+  libraryUrl?: string;
 }
 
 export interface RecordTableDecisionInput {
@@ -53,7 +59,7 @@ export function setAcademyAdapterForTests(adapter: StorageAdapter | null): void 
 }
 
 function ensureEducationalDataset(store: StrategyStore): void {
-  if (!store.get(EDUCATIONAL_6MAX_PREFLOP_ID)) {
+  if (!store.get(EDUCATIONAL_6MAX_PREFLOP_ID, EDUCATIONAL_6MAX_PREFLOP_VERSION)) {
     store.publish(buildEducational6maxPreflopDataset());
   }
 }
@@ -71,7 +77,7 @@ export function defaultFormatForSeats(seatCount: number): GameFormat {
 export async function recordTableHeroDecision(
   input: RecordTableDecisionInput,
   bridge: TableBridgeConfig = { format: "hu-cash" },
-): Promise<{ recorded: boolean; recordId?: string; reason?: string }> {
+): Promise<{ recorded: boolean; recordId?: string; reason?: string; note?: string }> {
   const obs = input.observation;
   if (!obs || obs.kind !== "player-observation") {
     return { recorded: false, reason: "not-player-observation" };
@@ -87,10 +93,17 @@ export async function recordTableHeroDecision(
     bridge.format ??
     defaultFormatForSeats(input.seatCount ?? obs.seats.length);
 
+  const pinned = bridge.datasetPrefs !== undefined || bridge.datasetVersion !== undefined;
+  const chart = format === "6max-cash" || pinned;
   const config: PermittedDecisionConfig = {
     format,
     objective: bridge.objective ?? "chip-ev",
-    datasetPrefs: bridge.datasetPrefs ?? [EDUCATIONAL_6MAX_PREFLOP_ID],
+    ...(chart
+      ? {
+          datasetPrefs: bridge.datasetPrefs ?? [EDUCATIONAL_6MAX_PREFLOP_ID],
+          datasetVersion: bridge.datasetVersion ?? EDUCATIONAL_6MAX_PREFLOP_VERSION,
+        }
+      : {}),
     adviceMode: bridge.decideFirst === false ? "immediate" : "decide-first",
     adviceLevel: "beginner",
   };
@@ -108,13 +121,53 @@ export async function recordTableHeroDecision(
     decideFirst: bridge.decideFirst !== false,
     decisionKey,
     handArchiveId,
+    libraryUrl: bridge.libraryUrl,
   };
 
   const result = await processDecision(payload);
   if (result.skippedDuplicate || !result.record) {
     return { recorded: false, reason: "duplicate" };
   }
-  return { recorded: true, recordId: result.record.id };
+  return { recorded: true, recordId: result.record.id, note: academyNoteFromRecord(result.record) };
+}
+
+export function academyNoteFromRecord(record: {
+  datasetId?: string;
+  datasetVersion?: string;
+  provenanceId?: string;
+  qualityLabel?: string;
+  grading: { grade: string; method: string; unavailableReason?: string };
+}): string {
+  const version = record.datasetVersion ?? "версия не указана";
+  const dataset = record.datasetId ?? "датасет не указан";
+  const quality = record.qualityLabel ?? "статус не получен";
+  if (record.grading.method === "solver-frequency") {
+    return `Солверное приближение, ${dataset}, версия ${version}, ${quality}. Оценка: ${record.grading.grade}. EV нет.`;
+  }
+  if (record.grading.grade === "ungraded") {
+    return `Оценка не выставлена (${record.grading.unavailableReason ?? "причина не указана"}). ${dataset}, версия ${version}.`;
+  }
+  return `Учебная оценка, ${dataset}, версия ${version}. ${record.grading.grade}.`;
+}
+
+/**
+ * Chart review for a 6-max decision the hero has already made.
+ * Uses the same published dataset as the table bridge. Other formats return not-6max.
+ */
+export function review6maxTableDecision(input: {
+  observation: PlayerObservation;
+  heroAction: HeroActionTaken;
+  format: GameFormat;
+  store?: StrategyStore;
+}): TableChartReview {
+  const store = input.store ?? globalStrategyStore;
+  ensureEducationalDataset(store);
+  return reviewTableChart({
+    observation: input.observation,
+    heroAction: input.heroAction,
+    format: input.format,
+    store,
+  });
 }
 
 /**

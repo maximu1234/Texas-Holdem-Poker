@@ -50,6 +50,9 @@ import {
 } from "../../academy/teaching.js";
 import { icmEquities } from "../../math/icm.js";
 import { coverageMap, postflopPracticeSpots } from "../../strategy/postflop.js";
+import { STUDY_DEAL_ID } from "../../academy/study-deal.js";
+import { LibraryQueryPanel } from "./LibraryQueryPanel.js";
+import { EDUCATIONAL_6MAX_PREFLOP_VERSION } from "../../strategy/datasets/educational-6max-preflop.js";
 import type { DecisionRecord } from "../../strategy/types.js";
 import {
   ACADEMY_SETTINGS_DEFAULT,
@@ -152,13 +155,26 @@ export function AcademyHubScreen() {
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
 
   useEffect(() => {
-    void (async () => {
+    let cancelled = false;
+    let ticket = 0;
+    let ready = false;
+
+    async function loadStored() {
+      const mine = ++ticket;
       const existing = await runtime.adapter.getPlayerModel();
+      const decisions = await runtime.adapter.listDecisions();
+      if (cancelled || mine !== ticket) return;
       setModel(ensurePlayerModel(existing));
-      setRecords(await runtime.adapter.listDecisions());
+      setRecords(decisions);
+      if (ready) return;
+      ready = true;
       const settings = (await runtime.adapter.getSettings()) ?? ACADEMY_SETTINGS_DEFAULT;
       await runtime.adapter.saveSettings(settings);
-      const ds = runtime.store.get(runtime.educationalDatasetId);
+      if (cancelled || mine !== ticket) return;
+      const ds = runtime.store.get(
+        runtime.educationalDatasetId,
+        EDUCATIONAL_6MAX_PREFLOP_VERSION,
+      );
       const node = [...(ds?.nodes.values() ?? [])].find((n) => n.handKey === "AKo");
       if (node) {
         setMixDrill(
@@ -172,7 +188,18 @@ export function AcademyHubScreen() {
       setStatus(
         `Датасет ${runtime.educationalDatasetId} (educational-chart). Persist: ${runtime.adapter.name}.`,
       );
-    })();
+    }
+
+    void loadStored();
+    const onHash = () => {
+      const id = window.location.hash.replace(/^#/, "").split("?")[0] ?? "";
+      if (id === "trainer") void loadStored();
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("hashchange", onHash);
+    };
   }, [runtime]);
 
   const plan = useMemo(() => buildNextStudyPlan(model), [model]);
@@ -587,6 +614,19 @@ export function AcademyHubScreen() {
     <main className="academy-hub">
       <h1>Personal Poker Academy</h1>
       <p className="academy-hub__status">{status}</p>
+      <p>
+        <button
+          type="button"
+          data-testid="study-deal-ahkd2c"
+          onClick={() => {
+            sessionStorage.setItem("academy-study-deal", STUDY_DEAL_ID);
+            window.location.hash = "#bots";
+          }}
+        >
+          Учебная раздача Ah Kd 2c
+        </button>
+      </p>
+      <LibraryQueryPanel />
 
       <section className="academy-hub__section" data-testid="study-path">
         <h2>Учебный путь</h2>

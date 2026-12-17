@@ -5,6 +5,7 @@ import type {
   StrategyLookupMiss,
 } from "../strategy/types.js";
 import { academyAdvise } from "./learning-loop.js";
+import { lookupRecordedStrategy } from "./record-lookup.js";
 import { buildReviewReport } from "./review.js";
 
 export interface OpenedReview {
@@ -18,14 +19,26 @@ export interface OpenedReview {
  * Re-reads the decision-time observation only. Does not invent EV or a recommendation
  * when the lookup misses.
  */
+function formatMix(mix: DecisionRecord["baselineMix"]): string {
+  const text = (mix?.actions ?? [])
+    .filter((action) => action.frequency > 0)
+    .map((action) => `${action.type} ${action.frequency}`)
+    .join(", ");
+  return text || "нет положительных частот";
+}
+
 export function openStoredReview(input: {
   record: DecisionRecord;
   snapshot: DecisionSnapshot;
   store: StrategyStore;
 }): OpenedReview {
+  const historicalVersion = input.record.datasetVersion;
+  const config = historicalVersion
+    ? { ...input.snapshot.permittedConfig, datasetVersion: historicalVersion }
+    : input.snapshot.permittedConfig;
   const advice = academyAdvise({
     observation: input.snapshot.observation,
-    config: input.snapshot.permittedConfig,
+    config,
     store: input.store,
     heroAction: input.record.heroAction,
     handArchiveId: input.snapshot.handArchiveId,
@@ -35,28 +48,61 @@ export function openStoredReview(input: {
   lines.push(
     `Сохранённая оценка: ${input.record.grading.grade}, метод ${input.record.grading.method}.`,
   );
+  if (input.record.datasetId || input.record.datasetVersion || input.record.qualityLabel) {
+    lines.push(
+      `Запись: датасет ${input.record.datasetId ?? "не указан"}, версия ${input.record.datasetVersion ?? "не указана"}, статус ${input.record.qualityLabel ?? "не получен"}.`,
+    );
+  }
   if (input.record.grading.grade === "ungraded") {
     lines.push(
       `Причина ungraded: ${input.record.grading.unavailableReason ?? "не указана"}.`,
     );
   }
-  const recommendationShown =
-    advice.recommendationSource === "strategy-baseline" && advice.lookup.kind === "hit";
-  if (advice.lookup.kind === "miss") {
-    lines.push(explainLookupMiss(advice.lookup));
-    lines.push("Подходящий baseline отсутствует. Рекомендация и EV не подставляются.");
-  } else {
-    const label = advice.baseline?.provenance.qualityLabel ?? "unknown";
+  if (input.record.baselineMix) {
     lines.push(
-      `Baseline: ${label}, provenance ${advice.baseline?.provenance.id ?? "нет"}.`,
+      `Сохранённый baseline: датасет ${input.record.datasetId ?? "не указан"}, версия ${input.record.datasetVersion ?? "не указана"}, provenance ${input.record.provenanceId ?? "нет"}, частоты ${formatMix(input.record.baselineMix)}.`,
     );
-    if (recommendationShown && advice.baseline) {
-      const mix = advice.baseline.mix.actions
-        .filter((action) => action.frequency > 0)
-        .map((action) => `${action.type} ${action.frequency}`)
-        .join(", ");
-      lines.push(`Частоты baseline: ${mix || "нет положительных частот"}.`);
+  }
+  const recorded = lookupRecordedStrategy({
+    record: input.record,
+    snapshot: input.snapshot,
+    store: input.store,
+  });
+  const recommendationShown = recorded.kind === "hit";
+  if (
+    recorded.kind === "miss" &&
+    (input.record.grading.method === "solver-frequency" ||
+      input.record.qualityLabel === "solver-approximation")
+  ) {
+    lines[0] =
+      "Сохранённая оценка солверного приближения. Живой поиск её не заменяет и не подменяет эвристикой.";
+  }
+  if (recorded.kind === "miss") {
+    lines.push(explainLookupMiss(recorded));
+    lines.push("Подходящий baseline отсутствует. Рекомендация и EV не подставляются.");
+    lines.push("Сохранённая оценка не пересчитывается, когда живой источник недоступен.");
+    if (
+      historicalVersion &&
+      (recorded.reason === "no-dataset" ||
+        (recorded.reason === "unknown-required-field" && recorded.detail === "dataset-version"))
+    ) {
+      lines.push(
+        `Версия ${historicalVersion} недоступна. Другая опубликованная версия не используется.`,
+      );
     }
+  } else {
+    lines.push(
+      `Baseline: ${recorded.qualityLabel}, provenance ${recorded.provenanceId}, датасет ${recorded.datasetId}, версия ${recorded.datasetVersion}.`,
+    );
+    lines.push(`Частоты baseline: ${formatMix(recorded.node.mix)}.`);
+    const ev = recorded.node.evByAction;
+    const evText = ev
+      ? Object.entries(ev)
+          .filter((entry) => entry[1] != null && Number.isFinite(entry[1]))
+          .map(([action, value]) => `${action} ${value}`)
+          .join(", ")
+      : "";
+    lines.push(evText ? `EV baseline: ${evText}.` : "EV действий в узле нет.");
   }
   if (input.record.grading.evLossAvailable && input.record.grading.evLoss != null) {
     lines.push(
@@ -65,7 +111,11 @@ export function openStoredReview(input: {
   } else {
     lines.push("EV loss недоступен.");
   }
-  if (input.record.spot.street !== "preflop" && advice.lookup.kind === "miss") {
+  if (
+    input.record.spot.street !== "preflop" &&
+    recorded.kind === "miss" &&
+    !input.record.baselineMix
+  ) {
     lines.push("Постфлоп-покрытия для этого спота нет.");
   }
   if (input.snapshot.handArchiveId) {

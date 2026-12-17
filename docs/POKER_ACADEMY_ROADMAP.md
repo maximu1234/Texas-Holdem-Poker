@@ -2,7 +2,8 @@
 
 **Status:** draft for owner review (documentation only; not approved for implementation)  
 **Paired with:** [`POKER_ACADEMY_SPEC.md`](POKER_ACADEMY_SPEC.md), [`POKER_ACADEMY_ARCHITECTURE.md`](POKER_ACADEMY_ARCHITECTURE.md)  
-**Source of this edit:** corrective revision of the first owner-review draft recovered from agent transcript originals (SHA-verified). Prior intermediate `docs/` drafts are not a requirements source.
+**Source of this edit:** corrective revision of the first owner-review draft recovered from agent transcript originals (SHA-verified). Prior intermediate `docs/` drafts are not a requirements source.  
+**This revision:** records the accepted first vertical A0–A5, adds planning track **S1–S7**, and constrains S1 to zero-cost local tools. S1–S7 are not approved for implementation. No solver is an approved dependency, and none is a `solver-gto` source. The owner will not buy licenses, subscriptions, API access, or paid strategy databases.
 
 This roadmap sequences work by **dependencies and repository reality**, not by listing the ten conceptual modules in order. Dates and person-week estimates are intentionally omitted.
 
@@ -11,6 +12,8 @@ This roadmap sequences work by **dependencies and repository reality**, not by l
 ---
 
 ## 0. Current baseline (facts)
+
+### 0.1 Baseline when this roadmap was first drafted
 
 | Item | State |
 | --- | --- |
@@ -23,6 +26,21 @@ This roadmap sequences work by **dependencies and repository reality**, not by l
 | Persistence beyond in-memory sessions | Absent |
 
 Academy phases **A0+** assume owner approval of the three Academy documents. Until then, existing Trainer plan may continue independently for T2–T4 if the owner so chooses; Phase A2 notes how to merge.
+
+### 0.2 Accepted first vertical
+
+The owner has accepted the first learning vertical. Phases A0–A5 below stay the record of that vertical. Their objectives, scope, and limits are not reopened by S1–S7.
+
+| Item | State |
+| --- | --- |
+| A0–A5 and A4b | Accepted. Diagnostic, curriculum, exercises, grading, mastery, SRS, archive, reference, and the 6-max cash preflop table path exist |
+| Preflop chart | `edu-6max-cash-preflop-100bb`, quality label `educational-chart`. Lines in use: unopened, facing-open, facing-3bet, BB option. This chart is not a solver baseline |
+| Solver engines | None approved. S1 may study only zero-cost local tools. The research list is GTOpen, TexasSolver, ART/GTO, Pokeria, Desktop Postflop, and Simple Preflop Holdem. PioSOLVER and GTO+ are not mandatory candidates |
+| Next planning track | S1–S7. Owner direction: settle computational solvers and strategic-data sources first; then a postflop library; then a 9-max cash vertical |
+| A6–A10 | Still later Academy phases. They are not cancelled. Postflop library work and 9-max cash are reached through S3–S6 instead of a new A6 coding batch |
+| Poker Trainer R1–R9 | Historical releases in [`ROADMAP.md`](ROADMAP.md). They are not Academy phases A0–A10 and not infrastructure phases S1–S7 |
+
+SPEC §2.1 and ARCHITECTURE §3 still describe the draft-time baseline in §0.1. Those sections were not edited in this revision.
 
 ---
 
@@ -41,7 +59,17 @@ A7  Analytics v1 partitioned by baseline lane + leak-driven study
 A8  MTT engine + ICM math + MTT Chip EV & ICM monetary strategies + ICM analytics + curriculum (+ PKO when ready)
 A9  Exploitative layer (evidence-gated)
 A10 Advanced coach teaching + retention + transfer checks (honest scope)
+
+S1  Solver research (zero-cost local tools only; no approved engine)
+S2  Strategic data architecture (no storage technology chosen in advance)
+S3  Postflop pilot (HU, SRP, 3-bet pot, manifest-scoped)
+S4  Postflop Academy integration (reuse A0–A5; misses stay misses)
+S5  Postflop library expansion (manifest coverage, no numeric target)
+S6  9-max cash vertical (own baseline; 6-max chart is not reused as 9-max)
+S7  Unified hand analysis (in-app hands first; external import waits on OD-12)
 ```
+
+S1–S7 are the next planning track. They do not replace A6–A10. A6’s bounded postflop library is supplied through S3–S5. S6 is 9-max **cash**, not the MTT work in A8.
 
 Parallel tracks (after A0):
 
@@ -346,6 +374,8 @@ SRS due logic; mastery gate; curriculum prerequisites; math parity; mix drill fi
 
 ## Phase A6 — Postflop strategy ingestion (bounded)
 
+**Sequencing:** do not start an A6 implementation batch ahead of S1–S2. S3–S5 are the path that produces the bounded library this phase describes. The acceptance criteria in this section remain in force. No candidate solver becomes `solver-gto` by entering A6.
+
 ### Objective
 
 Support a **bounded, documented** library of postflop solver nodes — not “all NLHE”.
@@ -561,8 +591,10 @@ Hard blockers:
 - A1 blocked on A0.
 - A2 blocked on A1 for Academy-aligned honesty.
 - A3 blocked on A0 + dataset access.
-- A6 blocked on solver export path + storage.
-- A8 blocked on engine ante/MTT design.
+- A6 blocked on solver export path + storage, and on checkpoints C1–C2 before any new postflop coding batch.
+- S3 blocked on C1 and C2. S4 blocked on C3. S6 blocked on a shortlisted engine that can produce 9-max preflop, and on C5 unless the owner explicitly pulls it forward.
+- S7 external import blocked on OD-12. S7 in-app archive analysis is not.
+- A8 blocked on engine ante/MTT design. S6 does not remove that block.
 - A9 blocked on baselines + sample-rich logs.
 
 ---
@@ -576,6 +608,503 @@ Hard blockers:
 5. A5 diagnostic + curriculum for that preflop set + SRS + mix-awareness drills  
 
 Stop and evaluate learning effectiveness before postflop trees / MTT / exploit. A4b before A7 if archive UX is desired.
+
+**Status of this slice:** accepted. The stop-and-evaluate gate has been passed. The next planning track is S1–S7 below. That acceptance does not approve solver installation, S1 research execution, or a new A6–A10 coding batch.
+
+---
+
+## Solver infrastructure track (S1–S7)
+
+This track is a plan. It does not assert that any named tool has been validated by running it, or that it reproduces a GTO solution.
+
+**Owner constraint.** The Academy stays a personal local project. The owner will not buy commercial licenses, subscriptions, API access, or paid strategy databases. S1 studies only:
+
+1. free open-source projects;
+2. free programs whose terms allow personal use;
+3. open strategy datasets whose own license allows that use;
+4. free tools that can run locally.
+
+A free price does not by itself allow copying that program’s source into this repository. An open-source code license does not by itself cover training datasets, neural-net weights, or precomputed solutions shipped beside the code.
+
+The research list, and not an approved dependency set, is: **GTOpen**, **TexasSolver**, **ART/GTO**, **Pokeria**, **Desktop Postflop**, **Simple Preflop Holdem**. PioSOLVER and GTO+ are not mandatory candidates, because full use requires payment. Priority inside the list goes to tools that can be used completely free of charge and without an external service.
+
+Owner direction for sequencing, recorded here and not yet mirrored in SPEC §19:
+
+1. Settle computational solvers and strategic-data sources first.
+2. Build a postflop library on that infrastructure.
+3. Build a separate 9-max cash vertical after that pipeline exists.
+
+Heads-up cash strategy expansion and MTT are not the next priority. The existing manual HU table stays as it is. A8 remains the MTT phase.
+
+### Architectural principles for S1–S7
+
+1. Do not bind the Academy to one solver. Importers are replaceable; the strategic database is not a vendor file format.
+2. Keep computational engines separate from the strategic database. A solve job is not a dataset publish.
+3. Store raw solver exports unchanged. Normalized nodes are a second artifact and cite the raw object by hash.
+4. Do not present an approximate solve as an exact one. `solver-approximation` stays distinct from `solver-gto`.
+5. Do not invent GTO frequencies or EV. A missing node is a structured miss.
+6. Keep the GTO/baseline lane separate from exploitative analysis (A9). S1–S7 do not start the exploit layer.
+7. Do not use an unconfirmed solve, a candidate tool, or `edu-6max-cash-preflop-100bb` as a `solver-gto` reference. Do not copy a candidate’s source into this repository just because the program is free. Do not treat a code license as a license for datasets shipped with that program.
+8. Keep dataset version history. A new solve publishes a new version. It does not overwrite the version already stored on a DecisionRecord.
+9. Do not send personal hands, the player model, or archives to an external service without a separate owner permission. Local solves of abstract trees are not an upload of the owner’s hands.
+10. Reuse the accepted A0–A5 contracts: `SpotKey`, `DecisionSnapshot`, `StrategyProvenance`, `BaselineQualityLabel`, `StrategyNode`, `GradingResult`, the Storage Adapter, curriculum, SRS, archive replay, and R5.
+
+`solver-gto` still requires the ARCHITECTURE §5.1 bar: owner-confirmed license materials, tool and version, tree config, usable exploitability metadata, passed validation, and an exploitability threshold from OD-4. Study use never upgrades the label. Charts cannot be `solver-gto`.
+
+---
+
+## Phase S1 — Solver research and validation
+
+### Objective
+
+Produce a comparative technical report on zero-cost local engines and open datasets so the owner can choose what may later produce baseline data.
+
+### Why this phase
+
+The accepted vertical can teach from one educational 6-max preflop chart. Postflop nodes and a real 9-max baseline need a compute source the owner can run without buying a license. Choosing a paid solver would contradict the owner constraint above.
+
+### Main tasks
+
+Compare this research list, and no others, unless the owner adds a name: **GTOpen**, **TexasSolver**, **ART/GTO**, **Pokeria**, **Desktop Postflop**, **Simple Preflop Holdem**.
+
+For each candidate, record only what was checked, and mark unknowns as unknown:
+
+- whether it is actually free for ongoing personal use, rather than a demo, a time-limited beta, or a free viewer for paid solves;
+- limits of the free version;
+- source-code license, if source is published;
+- whether the owner’s own calculation results may be kept and imported locally;
+- local execution, with no required account or network service;
+- export and programmatic access;
+- macOS and Apple Silicon;
+- preflop, postflop, and multiway;
+- stated accuracy and algorithm limits;
+- whether integration is possible without breaking the license, including a separate answer for copying source into this repository.
+
+Also record any open dataset shipped beside the tool, and the dataset’s own license. A pass for the program is not a pass for that dataset.
+
+PioSOLVER and GTO+ are out of the mandatory list. HRC and ICMIZER-class tools stay named in SPEC §13 only as examples of paid or verify-first families; they are not S1 candidates unless the owner adds a zero-cost edition.
+
+The report recommends a shortlist or records that no candidate is usable. It does not publish solves, install programs, or assign `solver-gto`. A public-page scan is not this report.
+
+### Public-page scan
+
+The notes below were read from public project pages. No program was installed, and no solve was run. They do not close S1.
+
+| Candidate | What the public pages currently show | Fit to the owner constraint |
+| --- | --- | --- |
+| GTOpen | Apache-2.0 code. A community training dataset is named separately as CC BY 4.0. Local server; Apple Silicon is described as reported and not thoroughly tested, CPU only. HU postflop is described as a tree solve; preflop for 2–9 players is described as a model, not a full-tree solve; 3-way postflop is marked beta. An optional share-solves switch can upload abstract flop solves | Stays on the research list. Code license and dataset license are different. Do not enable the upload switch |
+| TexasSolver | Author describes personal use as free and open source, license file AGPL-3.0. The same FAQ says copying the solver code into another program, or offering it as a network service, needs a commercial license. JSON dump and a console build are described. macOS is named; Apple Silicon was not checked here. Scope read so far is postflop Hold’em and short deck | Stays on the research list for local personal use. Do not copy its source into this repository on the strength of “free” |
+| ART/GTO | Solver is free during an open beta that requires an account key, then a paid one-time license. Windows only on the vendor page. Not published as open source. Free preflop ranges have a separate personal-use content term. Own exported solves are described as usable in the user’s tools; hosted library bulk download is forbidden | Does not meet the priority bar: not independent of an external account, and not free after the beta. The owner will not buy the later license |
+| Pokeria | MIT for the application and for the vendored HU postflop engine it names. Self-hosted stack (Rust, Python, Next.js, PostgreSQL). Preflop-range content was not found under a separate license. macOS was not checked | Stays on the research list. MIT on the code is not evidence that bundled ranges may be copied |
+| Desktop Postflop | AGPL-3.0. Development suspended in October 2023; the author left the repository public under that license. It is a desktop shell on a postflop engine. Export format, preflop, multiway, and Apple Silicon were not verified in this pass | Stays on the research list as a free local postflop program whose development has stopped. AGPL still governs copying and network use |
+| Simple Preflop Holdem | Vendor page lists a standalone license at $250 for one year, Windows, and internet activation. macOS is described as unsupported. Preflop for 2–10 players, with postflop abstractions | Does not meet the no-purchase, no-account, Apple Silicon bar on that page. Remains listed only so S1 can confirm there is no perpetual free personal edition |
+
+### Dependencies
+
+Accepted A0 provenance vocabulary so the report uses `BaselineQualityLabel` and license notes. No dataset and no S2 schema.
+
+### Open Owner Decisions
+
+| Decision | Relation to S1 |
+| --- | --- |
+| OD-1 | S1’s output is the evidence for OD-1 inside the zero-cost local set. OD-1 stays open until the owner accepts a shortlist and the first export formats. A paid engine cannot be the shortlist |
+| OD-7 | Recorded when a candidate only runs as a desktop process. S1 does not choose SPA vs Desktop Bridge |
+| OD-2, OD-3, OD-4, OD-5, OD-8, OD-9, OD-10, OD-11, OD-12, MB-02 | Deferred |
+| OD-6 | Not re-litigated. Sequencing above is the owner direction for this track. SPEC §19 still states the old four-way question until the owner amends SPEC |
+
+The owner has already said no commercial license will be bought. The report must not assert rights from marketing pages, and it must not treat a beta key or a paid “free viewer” as ongoing free use.
+
+### Completion criteria
+
+- One written comparison covering every candidate and every check above, with unknowns left unknown.
+- A shortlist, or an explicit finding that none is usable yet.
+- No candidate labeled `solver-gto`.
+- No solver binary, tree, or third-party database added to the repo.
+
+### Expected result
+
+A comparative technical report and a shortlist the owner can accept or reject.
+
+### Risks and limits
+
+- A named tool may have no free, local, or Apple Silicon path. That is a valid S1 finding, and it removes the tool from the priority bar.
+- Export that is not automated still counts as a finding. It does not become an approved integration.
+- Do not buy a license to close an unknown. Leave the cell unknown. Do not fill it with a guessed exploitability number.
+
+---
+
+## Phase S2 — Strategic data architecture
+
+### Objective
+
+Specify a local Strategic Data Engine that can store more than one solver’s output without adopting that solver’s file as the Academy’s format.
+
+### Why this phase
+
+A0 already defines provenance, manifests, nodes, and validation gates. Those types do not yet say where raw trees live, how a situation is indexed, or how a new version sits beside an old one. S3 needs that specification before any pilot solve is treated as a dataset.
+
+### Main tasks
+
+Specify, without choosing a product or a storage engine in this roadmap:
+
+- raw solver data, stored byte-for-byte with its hash;
+- normalized strategic data derived from a raw export;
+- a strategic database queried by situation, separate from both of the above;
+- one internal node format, mapped from each accepted exporter;
+- situation identity using the existing `SpotKey` / `PostflopLine` rules, including declared board policy;
+- indexing and lookup;
+- storage of large collections, with the OD-3 options left visible: IndexedDB, OpFS, user-selected directory;
+- dataset versions and immutable manifests;
+- provenance and calculation parameters on every published version;
+- import and the ARCHITECTURE §7.2 validation gates;
+- backup of manifests and of the owner’s choice of payload location;
+- local-only storage. No outbound copy of personal hands.
+
+The specification must say how `educational-chart` datasets, including `edu-6max-cash-preflop-100bb`, remain queryable beside later solver datasets and cannot be relabeled.
+
+### Dependencies
+
+S1 report accepted at checkpoint C1, including a shortlist or a recorded decision to keep every importer hypothetical. A0–A4 contracts. ARCHITECTURE §7 and §10.
+
+### Open Owner Decisions
+
+| Decision | Relation to S2 |
+| --- | --- |
+| OD-1 | The spec must accept every format the owner shortlisted. It must not collapse to a single vendor schema. Full OD-1 closure can name the first pilot format at C1; other shortlisted formats stay supported |
+| OD-3 | S2 compares backends and ends with a recommendation. The owner closes OD-3 at checkpoint C2. S2 does not start by assuming IndexedDB is enough for large trees |
+| OD-2 | Deferred as a SPEC edit. The accepted vertical already studies `educational-chart` data. S2 preserves that label |
+| OD-4, OD-5, OD-8, OD-9, OD-10, OD-11, OD-12, MB-02 | Deferred. The spec reserves fields those decisions will fill and does not invent their numbers |
+
+### Completion criteria
+
+- A written Strategic Data Engine specification the owner can approve.
+- Raw export, normalized nodes, and the query database are three stores, not one file.
+- Validation remains atomic: a failed import is not queryable.
+- No storage product is described as already chosen inside this roadmap.
+
+### Expected result
+
+An approved specification for the Strategic Data Engine.
+
+### Risks and limits
+
+- Browser quotas may rule a backend out. That belongs in the OD-3 recommendation, not in a silent fallback.
+- A unified format that drops solver parameters will fail later provenance checks. Keep the parameter record even when the normalized node is smaller than the raw tree.
+
+---
+
+## Phase S3 — Postflop pilot
+
+### Objective
+
+Run one manifest-scoped heads-up postflop library through the whole path: solver, export, importer, validation, database, lookup.
+
+### Why this phase
+
+Heads-up postflop is the smallest tree that still exercises streets, positions, and pot types. It does not claim to solve 6-max or 9-max postflop. The existing 6-max chart stays preflop and educational.
+
+### Main tasks
+
+The pilot manifest, written before any solve is published, names:
+
+- format: heads-up cash;
+- objective: `chip-ev`;
+- pot types: single raised pot and 3-bet pot;
+- several effective stacks, listed in the manifest rather than implied by a coverage percentage;
+- IP and OOP;
+- a limited set of betting trees, listed in the manifest;
+- control flops, listed in the manifest.
+
+Then:
+
+- solve only that manifest with an engine the owner named at C1;
+- keep the raw export unchanged;
+- import, validate, and publish a versioned dataset;
+- look up a node by `SpotKey` and show a miss for a flop or a size outside the manifest.
+
+No numeric coverage target is set here. “Several” and “limited” are the manifest’s own lists, not a hidden quota.
+
+### Dependencies
+
+C2: approved S2 specification and an owner decision on OD-3 for the pilot store. A pilot engine and export format named from the S1 shortlist. A1 `PostflopLine` structure. Line tags exist only for lines the pilot dataset declares.
+
+### Open Owner Decisions
+
+| Decision | Relation to S3 |
+| --- | --- |
+| OD-1 | The pilot uses one shortlisted engine and one export format. Other shortlisted engines stay allowed by the S2 spec and are not required to finish the pilot |
+| OD-3 | Closed for the pilot store at C2, or the pilot does not publish |
+| OD-4 | Exploitability is stored as the tool reported it. The dataset is not `solver-gto` unless OD-4’s threshold exists and the ARCHITECTURE §5.1 bar is met. Default pilot label is `solver-approximation` or `requires-external-validation` |
+| OD-10 | Stays at the design default: exact size match. Unmapped sizes miss |
+| OD-5, OD-8, OD-9, OD-11, OD-12, MB-02 | Deferred |
+
+### Completion criteria
+
+- The manifest lists the stacks, trees, and control flops that were actually solved.
+- A known in-manifest node is returned with provenance, version, and hash of the raw export.
+- An out-of-manifest board, stack, or size misses.
+- Frequencies and EV are present only where the export contained them. Missing EV stays missing.
+- The pipeline can be repeated for the same manifest and produce the same content hash, or the report says why it cannot.
+
+### Expected result
+
+A working, checked prototype library. Not a 6-max postflop solution and not a `solver-gto` catalog.
+
+### Storage path under review
+
+A localhost reader now serves the copied flop package from `~/Library/Application Support/Personal Poker Academy/library/`. The Academy page can request one hand and receive a node or a miss. Learning history stays in the Academy adapter. Raw solver saves stay in `~/PokerData/GTOpen/` and are not read by that request. The package remains `solver-approximation`. Chromium is the pilot browser; Safari is outside this stage.
+
+The owner accepted this one flop, HU SRP Ah Kd 2c at 100bb and iter640, as a limited technical prototype for educational grading. The sealed package file keeps `studyAuthorization.allowed` false. The learning cycle copies that provenance and sets the educational grant on the copy only. The quality label does not become `solver-gto`. OD-3, OD-4, OD-5, and OD-12 stay open. The wide S3 manifest is not complete. S5 has not started. This note records the wiring. It is not owner acceptance of the finished learning cycle.
+
+A later correction keeps the same datasets. The HU preflop shelf matches only the solved prices, a heads-up decision does not write a 6-max axis, and a heads-up library miss does not display the trainer heuristic as the strategy. S3 and S4 remain unaccepted.
+
+### Risks and limits
+
+- Heads-up equilibrium is not a 6-max node. Lookup must refuse a 6-max `SpotKey` even when the board text matches.
+- A candidate may solve preflop only. That ends the pilot until the owner amends the shortlist. It does not authorize a hand-built postflop chart labeled as a solve.
+
+---
+
+## Phase S4 — Postflop Academy integration
+
+### Objective
+
+Let the accepted Academy grade a hero decision when the pilot library contains that node, and say that it does not when the library does not.
+
+### Why this phase
+
+S3 proves storage and lookup. The student path still uses A0–A5: table or drill, `DecisionSnapshot`, grade, explanation, archive. Integration reuses that path instead of building a second coach.
+
+### Main tasks
+
+For spots inside the pilot manifest:
+
+- rebuild the situation from the frame-bound observation only (R5);
+- find the published node or return a structured miss;
+- show ranges, action frequencies, and EV only when that node contains them;
+- compute EV loss only when ARCHITECTURE §8 comparability holds;
+- grade mixed strategies under the current accepted rule until OD-4 and MB-02 change it: an action in the published row is `mixed-ok`; an action outside the row is `ungraded`; numeric frequencies are not a grade;
+- explain the miss or the row without inventing a recommendation;
+- store the decision and the dataset version in the existing archive and decision log;
+- leave `edu-6max-cash-preflop-100bb` on its own preflop path.
+
+### Dependencies
+
+S3 prototype accepted at C3. A0–A5 grading, curriculum, and archive. ARCHITECTURE §8.
+
+### Open Owner Decisions
+
+| Decision | Relation to S4 |
+| --- | --- |
+| OD-4 | Blocks `optimal`, `inaccurate`, `blunder`, and numeric EV-loss grades. S4 ships without those grades while OD-4 is open |
+| MB-02 | Open product rule from the accepted vertical, not listed in SPEC §19: mix checks the set of actions with frequency greater than zero, not numeric frequencies. S4 does not replace MB-02 with a numeric mix score |
+| OD-9 | Historical grades keep their `datasetVersion`. S4 does not regrade old records. OD-9 stays open and blocks silent regrade |
+| OD-10 | Unmapped size stays `ungraded`. Nearest-size fallback stays off |
+| OD-5, OD-8, OD-11, OD-12 | Deferred. No leak clusters, no LLM text, no external hand import |
+
+### Completion criteria
+
+- An in-manifest hero action produces a grade allowed by the rules above and a stored record whose version matches the published dataset.
+- An out-of-manifest spot produces no frequency, no EV, and no positive grade.
+- A later street in the archive does not change the earlier grade (R5).
+- Preflop 6-max educational grading still behaves as accepted.
+
+### Expected result
+
+End-to-end analysis of the postflop spots the pilot manifest supports.
+
+### Risks and limits
+
+- Showing a frequency beside a `mixed-ok` membership grade can look like a numeric verdict. Copy must keep those apart.
+- Heuristic trainer text remains available on the HU table and must stay labeled as heuristic when the pilot node misses.
+
+---
+
+## Phase S5 — Postflop library expansion
+
+### Objective
+
+Grow the postflop library by publishing additional manifest versions through the same pipeline.
+
+### Why this phase
+
+A pilot that cannot accept a new flop without a new architecture is not a library. Expansion is repeated publication, not a new product phase and not a promise of complete postflop.
+
+### Main tasks
+
+Add only through a new manifest version, using the S3 pipeline:
+
+- further flops;
+- further betting trees;
+- further stacks;
+- further pot types;
+- turn and river nodes when the export contains those streets;
+- a later research note on multiway postflop.
+
+Multiway research is not a completion requirement and does not authorize invented multiway frequencies.
+
+Each version publishes coverage statistics from its own manifest: what was solved, what was rejected, what is absent. No target percentage is set in this roadmap.
+
+### Dependencies
+
+S4 accepted at C4. The same engine shortlist and OD-3 store, unless the owner reopens them because a new tree does not fit.
+
+### Open Owner Decisions
+
+| Decision | Relation to S5 |
+| --- | --- |
+| OD-1, OD-3 | Reopened only if a new tree needs an engine or a store outside the approved spec |
+| OD-4, MB-02, OD-9, OD-10 | Same bounds as S4. Expansion does not loosen grading |
+| OD-5, OD-12 | Deferred |
+
+### Completion criteria
+
+- At least one new manifest version is published beside the pilot version, without deleting it.
+- Coverage statistics are computed from stored nodes and match the manifest.
+- A spot outside every published version still misses.
+- Turn or river data appears only where an export for that street was validated.
+
+### Expected result
+
+An expandable library with an honest coverage report.
+
+### Risks and limits
+
+- Tree size can exceed the store chosen in OD-3. Stop and report. Do not truncate a solve and still mark the node complete.
+- Adding 6-max postflop is allowed only as its own manifest. It is not implied by “more flops” on the heads-up pilot.
+
+---
+
+## Phase S6 — 9-max cash
+
+### Objective
+
+Add a 9-max cash learning vertical with its own baseline, parallel to the accepted 6-max preflop vertical.
+
+### Why this phase
+
+The owner named 9-max cash as a strategic direction. ARCHITECTURE §5.2.3 already reserves nine position ids. The engine can deal up to ten seats. Neither fact is a 9-max strategy. A 6-max range copied onto `UTG+1` or `MP` would be a false baseline.
+
+### Main tasks
+
+- Confirm the S1 shortlist can produce 9-max preflop output, or record that it cannot and stop this phase.
+- Calculate or import 9-max preflop data into the Strategic Data Engine under format `9max-cash` and objective `chip-ev`.
+- Seat nine players and keep action order and blind positions explicit.
+- Use the existing position ids: `UTG`, `UTG+1`, `MP`, `MP+1`, `HJ`, `CO`, `BTN`, `SB`, `BB`.
+- Publish charts as their own dataset. Do not map `edu-6max-cash-preflop-100bb` onto them.
+- Connect the dataset to the existing Academy: exercises, grading, mastery, archive, and tests, under the same grade limits as S4.
+- Keep the 6-max table, the HU table, and the 6-max educational chart working.
+
+9-max postflop is outside this phase.
+
+### Dependencies
+
+S5 accepted at C5, unless the owner explicitly pulls 9-max preflop forward after C2. Default order is S5 then S6, so 9-max uses a pipeline that has already published more than one version. A1 position normalization. A3 manifest rules applied to `9max-cash`.
+
+### Open Owner Decisions
+
+| Decision | Relation to S6 |
+| --- | --- |
+| OD-1 | The 9-max preflop source must be one the owner already shortlisted, or S6 waits for an S1 addendum |
+| OD-3 | Uses the store approved at C2 |
+| OD-4, MB-02, OD-9, OD-10 | Same grade limits as S4 |
+| OD-11 | Mastery still requires the accepted recognition and application layers. S6 does not set new numeric mastery or SRS intervals |
+| OD-6 | This phase is the 9-max cash branch of the recorded direction. It does not decide MTT or heads-up cash strategy |
+| OD-5, OD-8, OD-12 | Deferred |
+
+### Completion criteria
+
+- A 9-max manifest names stacks, positions, and lines that were actually imported.
+- Lookup with a 6-max `SpotKey` does not return a 9-max node, and the reverse also misses.
+- Exercises and a table or drill path grade only against that dataset.
+- Archive replay of a 9-max decision uses the frame that was graded.
+- The accepted 6-max educational path still passes its existing checks.
+
+### Expected result
+
+A 9-max cash learning vertical of the same kind as the accepted 6-max preflop vertical: manifest-scoped, not “all full-ring poker”.
+
+### Risks and limits
+
+- If no shortlisted engine solves nine-handed preflop, this phase stops at that finding.
+- Nine-handed trees are large. A partial position set is allowed only when the manifest says which positions are absent.
+
+---
+
+## Phase S7 — Unified hand analysis
+
+### Objective
+
+Analyze a played hand decision by decision, using the published preflop and postflop datasets, and feed the existing learning loop.
+
+### Why this phase
+
+After S4 and S6 the Academy can grade a spot it already knows. A hand still crosses streets and datasets. Unified analysis is that walk, under R5, not a new strategy source.
+
+### Main tasks
+
+- Rebuild each decision from the stored frame. Do not grade from a later street or from showdown.
+- Resolve a baseline per decision. A street without a dataset stays a miss for that street only.
+- Report EV loss only where comparability holds.
+- Apply the same mix rule as S4 (MB-02 until the owner changes it).
+- Show repeated patterns as listings of graded decisions. Do not create leak clusters while OD-5 is open.
+- Point the existing next-study and SRS path at nodes the curriculum already has. Do not skip prerequisites.
+- Keep the dataset version on each stored grade (OD-9).
+
+Two sources of hands:
+
+- in-app archive hands, using A4b;
+- external hand histories, only after the owner closes OD-12 in favor of import. Until then S7 does not add a site importer, and quantitative real-play transfer stays unavailable (SPEC §10.2).
+
+### Dependencies
+
+S4 for postflop nodes and S6 for 9-max preflop nodes if those formats are in the hand. A 6-max preflop educational hand can be analyzed with the accepted chart before S6, for streets the chart covers. S7’s unified claim waits until the datasets it names are published.
+
+### Open Owner Decisions
+
+| Decision | Relation to S7 |
+| --- | --- |
+| OD-12 | Blocks external history import and quantitative transfer scores. In-app archive analysis is not blocked |
+| OD-4, MB-02 | Same grade limits as S4. No numeric mix grade and no EV loss without comparable EV |
+| OD-9 | No silent regrade when a newer dataset exists. A new analysis pass writes a new grading revision |
+| OD-5 | Blocks automatic leak clusters and exploit recommendations. A9 is not pulled forward |
+| OD-8 | Explanations stay on stored nodes and templates. No LLM path |
+| OD-11 | SRS intervals and mastery numbers stay as in the accepted vertical |
+
+### Completion criteria
+
+- A saved in-app hand shows one grade per stored decision, each tied to a dataset version or to an explicit miss.
+- A future board in the archive is visible in replay and absent from the earlier grade.
+- External-import UI stays unavailable while OD-12 is open.
+- Personal hands are not sent off the machine.
+
+### Expected result
+
+One analysis path for played hands across the datasets that exist. Not a claim of measured real-site transfer.
+
+### Risks and limits
+
+- A hand that is only partly covered will look unfinished. That is the correct report.
+- Reconstructing an external history without OD-12 would invent a second source of truth. Do not do it inside S7’s in-app path.
+
+---
+
+## Decision order and checkpoints
+
+No S phase starts implementation because this file was edited. The existing document-control rule still applies: the owner approves the phase and its blocking decisions first.
+
+| Checkpoint | After | Owner decides | What may start next |
+| --- | --- | --- | --- |
+| C0 | This roadmap revision | Accept, amend, or reject S1–S7 as the planning track | Nothing technical. S1 research starts only after a separate approval |
+| C1 | S1 report | Shortlist and first export formats (OD-1), or a finding that no candidate is usable. Every shortlisted tool must be usable at no purchase cost, locally, without a subscription or a paid database | S2 specification. No installs are implied by C1 alone if the owner limits S1 to documents |
+| C2 | S2 specification | Approve the Strategic Data Engine spec and the pilot storage backend (OD-3) | S3 pilot on the manifest the owner names |
+| C3 | S3 pipeline | Accept the prototype version, its label, and its manifest. Reject `solver-gto` unless OD-4 and ARCHITECTURE §5.1 are both met | S4 integration |
+| C4 | S4 | Accept end-to-end grading of in-manifest spots and misses elsewhere. Leave OD-4, MB-02, OD-9, and OD-10 as they stand, or close any of them in a separate decision | S5 expansion under the same grade rules |
+| C5 | S5 | Accept a second published version and its coverage report. Optionally pull S6 forward only by saying so; default is to continue | S6 |
+| C6 | S6 | Accept the 9-max dataset as its own format. Confirm the 6-max educational chart was not reused | S7 in-app analysis |
+| C7 | S7 in-app path | Accept per-decision grades on archived hands. OD-12, if still open, continues to block external import | External import only if OD-12 is closed in favor of building it |
+
+A checkpoint that records “no candidate” or “store too small” stops the next phase. It is a successful checkpoint, not a prompt to invent data.
 
 ---
 
@@ -593,6 +1122,10 @@ Stop and evaluate learning effectiveness before postflop trees / MTT / exploit. 
 | Overfitting Player Model | Min-n gates; multi-axis; owner override |
 | Fake “complete coverage” | Manifest-scoped acceptance language |
 | Claiming real-site transfer without tier-1 import data | SPEC §10.2 / A10 honesty (manual notes ≠ quantitative transfer) |
+| Treating a candidate solver as `solver-gto` before S1 and OD-4 | S1 report; label bar in ARCHITECTURE §5.1; raw export kept separate from the published node |
+| Binding the Academy to one vendor file | S2: engines, raw exports, and the query database stay separate |
+| Using the 6-max educational chart as a 9-max baseline | S6 format check; lookup misses across formats |
+| Uploading personal hands to a solver service | S1–S7 privacy rule; external calls need a separate owner permission |
 
 ---
 
@@ -600,7 +1133,7 @@ Stop and evaluate learning effectiveness before postflop trees / MTT / exploit. 
 
 Identical intent to SPEC §19 / ARCHITECTURE references. Status: **unresolved**. Do not invent answers.
 
-1. OD-1 Solvers/databases and first export formats  
+1. OD-1 Which zero-cost local solver or open dataset, and which export formats. Paid licenses, subscriptions, paid APIs, and paid databases are out of scope; the choice inside the free set stays open  
 2. OD-2 Educational charts before solver import?  
 3. OD-3 Storage backend preference  
 4. OD-4 Numeric grading / GTO thresholds (`ε_num`, `δ_indiff`, `ε_freq`, …)  
@@ -613,11 +1146,15 @@ Identical intent to SPEC §19 / ARCHITECTURE references. Status: **unresolved**.
 11. OD-11 Mastery/SRS parameter policy  
 12. OD-12 External hand-history import for transfer?
 
+This revision does not close OD-1…OD-12 and does not add thresholds for them. MB-02 is an open mix rule from the accepted vertical: grade membership in the published action set, not numeric frequencies. MB-02 is not a SPEC §19 row. The S-phase tables say which decisions each phase needs from the owner and which stay deferred.
+
+Owner direction recorded for sequencing only: solver and data-source research first, then a postflop library, then 9-max cash. SPEC §19 still asks OD-6 as a four-way choice among HU cash, 9-max cash, postflop library, and MTT. Amending that sentence is a SPEC edit, not a side effect of this roadmap.
+
 ---
 
 ## Implementation note
 
-This note does not close OD-1…OD-12 and does not change their meaning.
+This note does not close OD-1…OD-12 and does not change their meaning. S1–S7 do not change it either. Editing this roadmap does not install a solver, download a library, or start S1.
 
 A6–A10 are wired into the Academy loop with the blocking decisions left open:
 
@@ -632,3 +1169,5 @@ A6–A10 are wired into the Academy loop with the blocking decisions left open:
 - Phase acceptance requires updating this ROADMAP and keeping SPEC/ARCHITECTURE aligned on shared types and OD list.
 - No phase starts without owner approval of the three Academy documents and of that phase’s blocking Owner Decisions.
 - Implementation must not start from this draft until the owner approves.
+- S1–S7 were added as a planning track after the owner accepted A0–A5 and named solver infrastructure, a postflop library, and 9-max cash as the next direction. They are not evidence that any candidate engine has been validated.
+- S1 is limited to zero-cost local tools. The research list is GTOpen, TexasSolver, ART/GTO, Pokeria, Desktop Postflop, and Simple Preflop Holdem. PioSOLVER and GTO+ are not mandatory candidates. The public-page scan in S1 is not a completed validation and does not approve copying any source or dataset into this repository.

@@ -63,6 +63,8 @@ export interface BotSessionConfig {
   botPauseMs?: number;
   /** Вызов после хода/планирования паузы — экран делает refresh. */
   onUpdate?: () => void;
+  /** Repeat one labeled study hand. A normal session leaves this unset. */
+  studyDeal?: { deck: Card[] };
 }
 
 export interface StableShare {
@@ -187,6 +189,9 @@ export class BotSession {
   readonly #heroId: number;
   readonly #botPauseMs: number;
   readonly #onUpdate: (() => void) | null;
+  readonly #studyDeck: Card[] | null;
+  readonly #studyStartStacks: number[] | null;
+  readonly #studyButton: number | null;
   readonly #keys = new Map<string, KeyMemory>();
 
   #status: SessionStatus = "hand";
@@ -257,6 +262,11 @@ export class BotSession {
         ? Math.floor(config.botPauseMs)
         : 0;
     this.#onUpdate = config.onUpdate ?? null;
+    this.#studyDeck = config.studyDeal
+      ? config.studyDeal.deck.map((card) => ({ rank: card.rank, suit: card.suit }))
+      : null;
+    this.#studyStartStacks = this.#studyDeck ? seats.map((seat) => seat.stack) : null;
+    this.#studyButton = this.#studyDeck ? config.buttonId : null;
     this.#buttonStableId = config.buttonId;
     this.#startDeal(seats.map((seat) => seat.stack), config.buttonId, Array.from({ length: seats.length }, (_, id) => id));
   }
@@ -329,6 +339,16 @@ export class BotSession {
   nextHand(): void {
     if (this.#status !== "between") return;
     this.#clearPumpTimer();
+    if (this.#studyDeck && this.#studyStartStacks && this.#studyButton !== null) {
+      for (const seat of this.#seats) seat.stack = this.#studyStartStacks[seat.id] ?? seat.stack;
+      this.#startDeal(
+        [...this.#studyStartStacks],
+        this.#studyButton,
+        Array.from({ length: this.#seats.length }, (_, id) => id),
+      );
+      this.#onUpdate?.();
+      return;
+    }
     const stacks = this.#seats.map((seat) => seat.stack);
     const plan = nextDeal(stacks, this.#buttonStableId);
     if (!plan) {
@@ -562,7 +582,7 @@ export class BotSession {
     const button = handSeatToStableId.indexOf(buttonStableId);
     if (button < 0) throw new Error("Баттон не входит в сдачу");
     // RNG до мутаций: отказ factory не портит between/ended.
-    const deckRandom = this.#makeDeckRandom();
+    const deckRandom = this.#studyDeck ? null : this.#makeDeckRandom();
     this.#handSeatToStableId = [...handSeatToStableId];
     this.#buttonStableId = buttonStableId;
     this.#dealSerial += 1;
@@ -576,8 +596,13 @@ export class BotSession {
       button,
       smallBlind: this.#smallBlind,
       bigBlind: this.#bigBlind,
-      random: deckRandom,
+      ...(this.#studyDeck ? { deck: this.#studyDeck } : { random: deckRandom ?? undefined }),
     });
+    if (this.#studyDeck) {
+      const bigBlindSeat = button === 0 ? 1 : 0;
+      this.#actHand(this.#hand, { seat: button, type: "raise", to: 5 });
+      this.#actHand(this.#hand, { seat: bigBlindSeat, type: "call" });
+    }
     if (this.#hand.phase() !== "betting") {
       this.#finishHand();
       return;

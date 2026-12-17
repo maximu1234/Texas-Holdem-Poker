@@ -1,3 +1,4 @@
+import { chipsInPlay } from "../observation/observe.js";
 import type { HandArchiveEntry } from "../persist/types.js";
 import type { DecisionRecord, DecisionSnapshot } from "../strategy/types.js";
 import type { StrategyStore } from "../strategy/store.js";
@@ -20,7 +21,7 @@ export function gradeSavedFrame(input: {
   archive: HandArchiveEntry | null;
   store: StrategyStore;
 }): GuardedGrade {
-  const pot = input.snapshot.observation.pot;
+  const pot = chipsInPlay(input.snapshot.observation);
   const laterFramesIgnored = (input.archive?.frames ?? []).filter(
     (frame) => frame.frame > input.snapshot.frame,
   ).length;

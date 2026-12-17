@@ -4,7 +4,7 @@ import { callEv, foldEv, potOdds } from "../../src/math/odds.js";
 import { potEquity } from "../../src/math/validate.js";
 import { seededRandomSource } from "../../src/domain/random.js";
 import { Hand } from "../../src/engine/hand.js";
-import { observe } from "../../src/observation/observe.js";
+import { chipsInPlay, observe } from "../../src/observation/observe.js";
 
 function latest(hand: Hand, seat: number) {
   return observe(hand, seat, { frame: hand.frameCount() - 1 });
@@ -31,7 +31,7 @@ describe("coach advise / facts / scoring", () => {
     const view = heroToActFacingBet();
     const facts = buildFacts(view);
     expect(facts.potOdds).not.toBeNull();
-    const math = potOdds(view.pot, view.toCall);
+    const math = potOdds(chipsInPlay(view), view.toCall);
     expect(facts.potOdds!.requiredEquity).toBe(math.requiredEquity);
     expect(facts.potOdds!.ratioPot).toBe(math.ratio.pot);
     expect(facts.potOdds!.ratioCall).toBe(math.ratio.call);

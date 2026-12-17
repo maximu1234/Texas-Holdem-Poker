@@ -74,6 +74,8 @@ export interface HandConfig {
   /** Dead chips posted by every seat before blinds. Omit or 0 for cash. */
   ante?: number;
   random?: RandomSource;
+  /** When set, this exact deck is dealt. A normal hand leaves it unset and shuffles. */
+  deck?: readonly Card[];
 }
 
 const STREETS: readonly Street[] = ["preflop", "flop", "turn", "river"];
@@ -127,7 +129,7 @@ export class Hand {
       throw new Error("Анти должно быть целым и не меньше 0");
     }
     this.#lastFullRaiseSize = config.bigBlind;
-    this.#deck = Deck.shuffled(config.random);
+    this.#deck = config.deck ? Deck.ordered(config.deck) : Deck.shuffled(config.random);
     this.#holes = this.#players.map(() => []);
     if (this.#ante > 0) {
       for (let seat = 0; seat < count; seat += 1) this.#postDead(seat, this.#ante);

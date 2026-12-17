@@ -13,6 +13,7 @@ import { classifySpotKey } from "../../src/strategy/classify.js";
 import {
   buildEducational6maxPreflopDataset,
   EDUCATIONAL_6MAX_PREFLOP_ID,
+  EDUCATIONAL_6MAX_PREFLOP_VERSION,
 } from "../../src/strategy/datasets/educational-6max-preflop.js";
 import { resolveSizeMapStatus } from "../../src/strategy/grade.js";
 import { StrategyStore } from "../../src/strategy/store.js";
@@ -107,7 +108,7 @@ describe("учебный контур чарта", () => {
     expect(open.heroPosition).toBe("BB");
     expect(open.effectiveStackBb).toBe(100);
     expect(open.effectiveStackMethod).toBe("hu-min");
-    const hit = chart.getBaseline(open, "AKs");
+    const hit = chart.getBaseline(open, "AKs", undefined, EDUCATIONAL_6MAX_PREFLOP_VERSION);
     expect(hit.kind).toBe("hit");
     if (hit.kind !== "hit") return;
     expect(hit.provenance.qualityLabel).toBe("educational-chart");
@@ -121,20 +122,30 @@ describe("учебный контур чарта", () => {
       ),
     ).toBe("mapped");
     expect(
-      chart.getBaseline({ ...open, effectiveStackMethod: "mw-hero-vs-active-min" }, "AKs").kind,
+      chart.getBaseline(
+        { ...open, effectiveStackMethod: "mw-hero-vs-active-min" },
+        "AKs",
+        undefined,
+        EDUCATIONAL_6MAX_PREFLOP_VERSION,
+      ).kind,
     ).toBe("hit");
 
     const threeBet = classifySpotKey(facing3betBtn(), CONFIG_6MAX);
     expect(threeBet.line).toBe("facing-3bet");
     expect(threeBet.heroPosition).toBe("BTN");
-    const threeBetHit = chart.getBaseline(threeBet, "AA");
+    const threeBetHit = chart.getBaseline(threeBet, "AA", undefined, EDUCATIONAL_6MAX_PREFLOP_VERSION);
     expect(threeBetHit.kind).toBe("hit");
     if (threeBetHit.kind === "hit") {
       expect(threeBetHit.node.spot.actionHistoryKey).toBe("edu:facing-3bet:BTN");
       expect(threeBetHit.provenance.qualityLabel).toBe("educational-chart");
     }
 
-    const unopened = chart.getBaseline(classifySpotKey(unopenedUtgAa(), CONFIG_6MAX), "AA");
+    const unopened = chart.getBaseline(
+      classifySpotKey(unopenedUtgAa(), CONFIG_6MAX),
+      "AA",
+      undefined,
+      EDUCATIONAL_6MAX_PREFLOP_VERSION,
+    );
     expect(unopened.kind).toBe("hit");
     if (unopened.kind === "hit") {
       expect(unopened.node.spot.actionHistoryKey).toBe("edu:unopened:UTG");
@@ -156,7 +167,7 @@ describe("учебный контур чарта", () => {
     const spot = classifySpotKey(posted, CONFIG_6MAX);
     expect(spot.effectiveStackBb).toBe(100);
     expect(spot.line).toBe("facing-open");
-    const hit = chart.getBaseline(spot, "AKs");
+    const hit = chart.getBaseline(spot, "AKs", undefined, EDUCATIONAL_6MAX_PREFLOP_VERSION);
     expect(hit.kind).toBe("hit");
     if (hit.kind === "hit") expect(hit.node.spot.actionHistoryKey).toBe("edu:facing-open:BB");
 

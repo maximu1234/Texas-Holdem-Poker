@@ -20,7 +20,15 @@ import {
   type TablePresetId,
 } from "./bot-presets.js";
 import { seatAnchors } from "./bot-table-layout.js";
-import { BotSession, createCryptoDeckFactory, type BotSeatView, type BotSessionSnapshot } from "./bot-session.js";
+import type { RandomSource } from "../../domain/random.js";
+import {
+  BotSession,
+  createCryptoDeckFactory,
+  type BotSeatView,
+  type BotSessionConfig,
+  type BotSessionSnapshot,
+  type SeatRecord,
+} from "./bot-session.js";
 import { chipBounds, isLegalSize, PRESET_PERCENTS, quotePreset, type SizeLimits } from "./presets.js";
 import {
   playSoundsForSnapshotDiff,
@@ -28,12 +36,30 @@ import {
   tableSoundsMuted,
   unlockTableSounds,
 } from "./table-sounds.js";
+import { STUDY_DEAL_ID, STUDY_DEAL_TITLE, studyDeck } from "../../academy/study-deal.js";
 import {
   ACADEMY_DECISION_NOT_SAVED_RU,
   recordTableHeroDecision,
+  review6maxTableDecision,
+  type TableChartReview,
 } from "../../academy/table-bridge.js";
 import { TrainerEnableChip, TrainerPanel } from "./TrainerPanel.js";
 import { TrainerPort } from "./trainer-port.js";
+
+/** Test-only deal and bot script. Production start() ignores this while it is null. */
+export interface BotTableTestHook {
+  createDeckRandom: () => RandomSource;
+  decideFn: NonNullable<BotSessionConfig["decideFn"]>;
+  seats: SeatRecord[];
+  buttonId: number;
+  botPauseMs?: number;
+}
+
+let botTableTestHook: BotTableTestHook | null = null;
+
+export function setBotTableHooksForTests(hook: BotTableTestHook | null): void {
+  botTableTestHook = hook;
+}
 
 /** Пауза перед ходом бота на экране — чтобы было видно, кто ходит. */
 const BOT_THINK_MS = 1500;
@@ -325,6 +351,8 @@ export function BotTableScreen() {
   const [tick, setTick] = useState(0);
   const [trainerTick, setTrainerTick] = useState(0);
   const [academyNote, setAcademyNote] = useState<string | null>(null);
+  const [studyTitle, setStudyTitle] = useState<string | null>(null);
+  const [chartReview, setChartReview] = useState<TableChartReview | null>(null);
   const [soundMuted, setSoundMuted] = useState(() => tableSoundsMuted());
   const [potFly, setPotFly] = useState<{ dealSerial: number; chips: PotFlyChip[] } | null>(null);
   const prevSnapRef = useRef<BotSessionSnapshot | null>(null);
@@ -384,11 +412,28 @@ export function BotTableScreen() {
     prevSnapRef.current = null;
     setPotFly(null);
     trainer.resetHand();
+    setChartReview(null);
+    setStudyTitle(null);
     // Игра: crypto на каждую сдачу + отдельный crypto для решений ботов. Сиды — только в тестах.
-    const createDeckRandom = createCryptoDeckFactory();
+    const hook = botTableTestHook;
+    const createDeckRandom = hook?.createDeckRandom ?? createCryptoDeckFactory();
     const onUpdate = () => setTick((value) => value + 1);
-    const paced = { botPauseMs: BOT_THINK_MS, onUpdate, createDeckRandom } as const;
-    if (mode === "preset") {
+    const paced = {
+      botPauseMs: hook?.botPauseMs ?? BOT_THINK_MS,
+      onUpdate,
+      createDeckRandom,
+      ...(hook ? { decideFn: hook.decideFn } : {}),
+    };
+    if (hook) {
+      setSession(
+        new BotSession({
+          seats: hook.seats,
+          difficulty: "teaching",
+          buttonId: hook.buttonId,
+          ...paced,
+        }),
+      );
+    } else if (mode === "preset") {
       const preset = presetById(presetId);
       setSession(
         new BotSession({
@@ -412,6 +457,40 @@ export function BotTableScreen() {
     bumpTrainer();
   }
 
+  function startStudy() {
+    unlockTableSounds();
+    session?.dispose();
+    prevSnapRef.current = null;
+    setPotFly(null);
+    trainer.resetHand();
+    setChartReview(null);
+    setStudyTitle(STUDY_DEAL_TITLE);
+    setMode("preset");
+    setPresetId("heads-up");
+    const preset = presetById("heads-up");
+    setSession(
+      new BotSession({
+        seats: preset.seats,
+        difficulty: "teaching",
+        buttonId: 1,
+        studyDeal: { deck: studyDeck() },
+        botPauseMs: BOT_THINK_MS,
+        onUpdate: () => setTick((value) => value + 1),
+        createDeckRandom: createCryptoDeckFactory(),
+      }),
+    );
+    setTick((value) => value + 1);
+    bumpTrainer();
+  }
+
+  useEffect(() => {
+    if (sessionStorage.getItem("academy-study-deal") !== STUDY_DEAL_ID) return;
+    sessionStorage.removeItem("academy-study-deal");
+    startStudy();
+    // The flag is read once when the bots screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function heroAct(
     action: import("../../strategy/types.js").HeroActionTaken,
     run: () => void,
@@ -423,6 +502,17 @@ export function BotTableScreen() {
     const seatCount = snap.seats.length;
     // Academy accepts only a real pre-action observation. A missing one is skipped;
     // the engine action below still runs, and a rejected write does not block it.
+    if (obs != null && seatCount === 6) {
+      setChartReview(
+        review6maxTableDecision({
+          observation: obs,
+          heroAction: action,
+          format: "6max-cash",
+        }),
+      );
+    } else {
+      setChartReview(null);
+    }
     if (obs != null) {
       void recordTableHeroDecision(
         {
@@ -436,7 +526,8 @@ export function BotTableScreen() {
         },
       )
         .then((result) => {
-          if (result.recorded) setAcademyNote(null);
+          if (result.recorded && result.note) setAcademyNote(result.note);
+          else if (result.recorded) setAcademyNote(null);
         })
         .catch(() => {
           setAcademyNote(ACADEMY_DECISION_NOT_SAVED_RU);
@@ -455,6 +546,8 @@ export function BotTableScreen() {
     isHeroToAct: Boolean(snap?.isHeroToAct),
     handKey: session ? session.handKey() : "none",
     logLength: snap?.logLength ?? 0,
+    withholdRecommendation: snap?.seats.length === 6 || snap?.seats.length === 2,
+    withholdKind: snap?.seats.length === 2 ? "library" : "chart",
   });
   const trainerSettings = trainer.settings();
   const around = snap ? seatsClockwiseFromHero(snap) : [];
@@ -504,6 +597,7 @@ export function BotTableScreen() {
       <div className="bot-setup">
         <p className="hint" data-testid="bot-table-scale">
           {mode === "preset" ? presetById(presetId).seats.length : seatCount} мест · блайнды {BOT_SMALL_BLIND}/{BOT_BIG_BLIND} · старт {BOT_STACK / BOT_BIG_BLIND} бб
+          {studyTitle ? <span data-testid="study-deal-title"> · {studyTitle}</span> : null}
         </p>
         <fieldset className="bot-mode" disabled={locked}>
           <legend>Состав</legend>
@@ -637,6 +731,7 @@ export function BotTableScreen() {
                 onClick={() => {
                   unlockTableSounds();
                   trainer.resetHand();
+                  setChartReview(null);
                   session?.nextHand();
                   refresh();
                   bumpTrainer();
@@ -784,6 +879,11 @@ export function BotTableScreen() {
           {academyNote ? (
             <p className="hint" role="status" data-testid="academy-save-note">
               {academyNote}
+            </p>
+          ) : null}
+          {snap && chartReview && chartReview.kind !== "not-6max" ? (
+            <p className="hint table-chart-review" role="status" data-testid="table-chart-review">
+              {chartReview.explanationRu}
             </p>
           ) : null}
           <div className="pt-controls">

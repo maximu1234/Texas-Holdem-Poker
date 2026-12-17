@@ -3,14 +3,18 @@ import type { PlayerObservation } from "../observation/types.js";
 import type { StorageAdapter } from "../persist/adapter.js";
 import { linkSnapshotToArchive } from "../persist/archive.js";
 import { ensurePlayerModel, applyDecisionToPlayerModel } from "./player-model.js";
+import { chartComparableAction } from "./table-chart.js";
 import {
   gradeAgainstBaseline,
   gradeHeuristicOnly,
   resolveSizeMapStatus,
 } from "../strategy/grade.js";
+import { comboHandKey } from "../strategy/canonical.js";
 import { handKeyFromObservation, heroComboId, heroHandClass } from "../strategy/hand-key.js";
 import { assertNoGtoClaimUnlessSolverGto } from "../strategy/provenance.js";
 import { libraryFromStore } from "../strategy/postflop.js";
+import { PILOT_COVERAGE } from "../strategy/postflop-library/pilot.js";
+import { resolveLearningBaseline, type LearningResolution } from "./strategy-source.js";
 import { buildDecisionSnapshot, readSnapshotObservation } from "../strategy/snapshot.js";
 import type { StrategyStore } from "../strategy/store.js";
 import type {
@@ -36,6 +40,7 @@ export interface AcademyAdviceBundle extends AdviceBundle {
   snapshot: DecisionSnapshot;
   lookup: StrategyLookupResult;
   sizeMapStatus: DecisionRecord["sizeMapStatus"];
+  requestedDatasetVersion: string | null;
 }
 
 function legalSpecs(view: PlayerObservation): LegalActionSpec[] {
@@ -50,6 +55,25 @@ function legalSpecs(view: PlayerObservation): LegalActionSpec[] {
   });
 }
 
+function libraryFor(store: StrategyStore, config: PermittedDecisionConfig) {
+  return (
+    libraryFromStore(store, config) ??
+    (config.format === "hu-cash" && !config.datasetVersion ? PILOT_COVERAGE : null)
+  );
+}
+
+function snapshotFor(input: {
+  observation: PlayerObservation;
+  config: PermittedDecisionConfig;
+  store: StrategyStore;
+  handArchiveId?: string;
+}): DecisionSnapshot {
+  return buildDecisionSnapshot(input.observation, input.config, {
+    handArchiveId: input.handArchiveId,
+    library: libraryFor(input.store, input.config),
+  });
+}
+
 export function academyAdvise(input: {
   observation: PlayerObservation;
   config: PermittedDecisionConfig;
@@ -58,13 +82,39 @@ export function academyAdvise(input: {
   handArchiveId?: string;
   heroAction?: HeroActionTaken;
 }): AcademyAdviceBundle {
-  const snapshot = buildDecisionSnapshot(input.observation, input.config, {
-    handArchiveId: input.handArchiveId,
-    library: libraryFromStore(input.store, input.config),
-  });
+  const snapshot = snapshotFor(input);
   const view = readSnapshotObservation(snapshot);
-  const handKey = handKeyFromObservation(view);
-  const lookup = input.store.getBaseline(snapshot.spot, handKey, input.config.datasetPrefs);
+  const handKey =
+    snapshot.spot.street === "preflop" ? handKeyFromObservation(view) : comboHandKey(view.holeCards);
+  const lookup = input.store.getBaseline(
+    snapshot.spot,
+    handKey,
+    input.config.datasetPrefs,
+    input.config.datasetVersion,
+  );
+  return finishAdvice({
+    snapshot,
+    lookup,
+    libraryBound: false,
+    datasetVersion: input.config.datasetVersion ?? null,
+    context: input.context,
+    config: input.config,
+    heroAction: input.heroAction,
+  });
+}
+
+function finishAdvice(input: {
+  snapshot: DecisionSnapshot;
+  lookup: StrategyLookupResult;
+  libraryBound: boolean;
+  datasetVersion: string | null;
+  context?: AdviceContext;
+  config: PermittedDecisionConfig;
+  heroAction?: HeroActionTaken;
+}): AcademyAdviceBundle {
+  const snapshot = input.snapshot;
+  const lookup = input.lookup;
+  const view = readSnapshotObservation(snapshot);
 
   const context: AdviceContext = input.context ?? {
     level: input.config.adviceLevel ?? "beginner",
@@ -98,22 +148,37 @@ export function academyAdvise(input: {
     }
   }
 
-  const sizeMapStatus = input.heroAction
-    ? resolveSizeMapStatus(input.heroAction, baseline?.mix ?? null)
+  const comparedAction = input.heroAction
+    ? chartComparableAction(snapshot.spot.line, view, input.heroAction)
+    : undefined;
+  const sizeMapStatus = comparedAction
+    ? resolveSizeMapStatus(comparedAction, baseline?.mix ?? null)
     : "n/a";
 
   let gradingPreview: GradingResult | null = null;
-  if (input.heroAction) {
+  if (comparedAction) {
     if (lookup.kind === "hit") {
       gradingPreview = gradeAgainstBaseline({
-        heroAction: input.heroAction,
+        heroAction: comparedAction,
         node: lookup.node,
         provenance: lookup.provenance,
         sizeMapStatus,
       });
+    } else if (input.libraryBound) {
+      gradingPreview = gradeAgainstBaseline({
+        heroAction: comparedAction,
+        node: null,
+        provenance: null,
+        sizeMapStatus: "n/a",
+      });
     } else {
       gradingPreview = gradeHeuristicOnly();
     }
+  }
+
+  if (input.libraryBound && lookup.kind === "miss") {
+    recommendationSource = "insufficient-data";
+    baseline = null;
   }
 
   const bundle: AcademyAdviceBundle = {
@@ -124,7 +189,28 @@ export function academyAdvise(input: {
     snapshot,
     lookup,
     sizeMapStatus,
+    requestedDatasetVersion: input.datasetVersion,
   };
+
+  if (input.libraryBound && lookup.kind === "hit" && baseline) {
+    const actions = baseline.mix.actions
+      .filter((action) => action.frequency > 0)
+      .map((action) => `${action.type} ${action.frequency}`)
+      .join(", ");
+    bundle.explanationRu = {
+      ...bundle.explanationRu,
+      summary: `Солверное приближение, версия ${baseline.provenance.datasetVersion}. ${actions}. EV в узле нет.`,
+      recommendation: null,
+    };
+    bundle.recommended = null;
+  } else if (input.libraryBound && lookup.kind === "miss") {
+    bundle.explanationRu = {
+      ...bundle.explanationRu,
+      summary: `Библиотека не покрывает этот спот (${lookup.reason}${lookup.detail ? `, ${lookup.detail}` : ""}). Частоты не подставлены.`,
+      recommendation: null,
+    };
+    bundle.recommended = null;
+  }
 
   const quality = baseline?.provenance.qualityLabel ?? null;
   assertNoGtoClaimUnlessSolverGto(JSON.stringify(bundle.explanationRu), quality);
@@ -146,6 +232,7 @@ export interface ProcessDecisionInput {
   handArchiveId?: string;
   /** Stable idempotency key; defaults to snapshot-derived record id. */
   decisionKey?: string;
+  libraryUrl?: string;
 }
 
 const processedKeys = new Set<string>();
@@ -168,11 +255,30 @@ export async function processDecision(input: ProcessDecisionInput): Promise<{
   advice: AcademyAdviceBundle;
   skippedDuplicate: boolean;
 }> {
-  const advice = academyAdvise({
+  const snapshot = snapshotFor({
     observation: input.observation,
     config: input.config,
     store: input.store,
     handArchiveId: input.handArchiveId,
+  });
+  const viewForKey = readSnapshotObservation(snapshot);
+  const handKey =
+    snapshot.spot.street === "preflop"
+      ? handKeyFromObservation(viewForKey)
+      : comboHandKey(viewForKey.holeCards);
+  const resolved: LearningResolution = await resolveLearningBaseline({
+    spot: snapshot.spot,
+    handKey,
+    store: input.store,
+    config: input.config,
+    libraryUrl: input.libraryUrl,
+  });
+  const advice = finishAdvice({
+    snapshot,
+    lookup: resolved.lookup,
+    libraryBound: resolved.libraryBound,
+    datasetVersion: resolved.datasetVersion,
+    config: input.config,
     heroAction: input.heroAction,
     context: {
       level: input.config.adviceLevel ?? "beginner",
@@ -180,7 +286,6 @@ export async function processDecision(input: ProcessDecisionInput): Promise<{
     },
   });
 
-  const snapshot = advice.snapshot;
   const dedupeKey =
     input.decisionKey ??
     `${snapshot.handArchiveId}:${snapshot.frame}:${input.heroAction.type}:${input.heroAction.toChips ?? ""}`;
@@ -219,7 +324,12 @@ export async function processDecision(input: ProcessDecisionInput): Promise<{
     sizeMapStatus: advice.sizeMapStatus,
     baselineMix: advice.baseline?.mix ?? null,
     provenanceId: advice.baseline?.provenance.id,
-    datasetVersion: advice.baseline?.provenance.datasetVersion,
+    datasetId: advice.baseline?.provenance.datasetId ?? resolved.datasetId ?? undefined,
+    datasetVersion:
+      advice.baseline?.provenance.datasetVersion ??
+      (resolved.libraryBound ? advice.requestedDatasetVersion ?? undefined : undefined),
+    strategySource: advice.baseline?.provenance.source,
+    qualityLabel: advice.baseline?.provenance.qualityLabel,
     grading,
     gradingRevision: 1,
   };

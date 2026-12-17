@@ -1,0 +1,272 @@
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemoryStorageAdapter } from "../../src/persist/memory.js";
+import { spotFingerprint } from "../../src/strategy/store.js";
+import { lookupLibraryHand, normalizeLookupResponse, readLibraryHost } from "../../src/strategy/postflop-library/client.js";
+import { listenLibraryHost, type LibraryHost } from "../../src/strategy/postflop-library/host.js";
+import {
+  PILOT_DATASET_ID,
+  PILOT_DATASET_VERSION,
+  pilotRootSpot,
+  pilotTurnDonkSpot,
+} from "../../src/strategy/postflop-library/pilot.js";
+import { closeLibrary, openLibrary, spotFor } from "../../src/strategy/postflop-library/reader.js";
+import type { DecisionRecord, StrategyLookupResult } from "../../src/strategy/types.js";
+
+const FULL_ROOT = join(homedir(), "Library", "Application Support", "Personal Poker Academy", "library");
+const FIXTURE = fileURLToPath(new URL("./fixtures/plib-ahkd2c", import.meta.url));
+const ROOT_CHECK = 0.967959463596344;
+
+function copyFixture(dest: string, mutate?: (dir: string) => void): void {
+  mkdirSync(dest, { recursive: true });
+  cpSync(FIXTURE, dest, { recursive: true });
+  mutate?.(dest);
+}
+
+describe("library host", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "plib-host-"));
+  let full: LibraryHost;
+  let empty: LibraryHost;
+  let damaged: LibraryHost;
+  let fixtureSpot = pilotRootSpot();
+
+  beforeAll(async () => {
+    const clean = openLibrary(FIXTURE);
+    const root = clean.records.find((record) => record.path === "flop");
+    if (!root) throw new Error("fixture root missing");
+    fixtureSpot = spotFor(clean, root);
+    closeLibrary(clean);
+    full = await listenLibraryHost({ port: 0, root: FULL_ROOT });
+    empty = await listenLibraryHost({ port: 0, root: join(scratch, "empty") });
+    const damagedRoot = join(scratch, "damaged");
+    copyFixture(join(damagedRoot, "packages", PILOT_DATASET_ID, "broken-magic"), (dir) => {
+      const index = readFileSync(join(dir, "index.plib"));
+      index[0] = 0;
+      writeFileSync(join(dir, "index.plib"), index);
+    });
+    copyFixture(join(damagedRoot, "packages", PILOT_DATASET_ID, "iter640-fixture"), (dir) => {
+      const blocks = readFileSync(join(dir, "blocks.bin"));
+      for (let i = 0; i < blocks.length; i += 64) blocks[i] ^= 0x5a;
+      writeFileSync(join(dir, "blocks.bin"), blocks);
+    });
+    copyFixture(join(damagedRoot, "packages", PILOT_DATASET_ID, PILOT_DATASET_VERSION));
+    damaged = await listenLibraryHost({ port: 0, root: damagedRoot });
+  }, 60_000);
+
+  afterAll(async () => {
+    await full.close();
+    await empty.close();
+    await damaged.close();
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it("opens the copied package and names its version", async () => {
+    const status = await readLibraryHost(full.url);
+    expect(status?.ok).toBe(true);
+    const pilot = status?.packages.find((item) => item.datasetVersion === PILOT_DATASET_VERSION);
+    expect(pilot).toMatchObject({
+      datasetId: PILOT_DATASET_ID,
+      datasetVersion: PILOT_DATASET_VERSION,
+      qualityLabel: "solver-approximation",
+      validationStatus: "passed-with-warnings",
+      available: true,
+    });
+    expect(pilot?.nodeCount).toBe(317_817_398);
+  });
+
+  it("returns the root hand through HTTP with the same node the reader builds", async () => {
+    const direct = openLibrary(join(FULL_ROOT, "packages", PILOT_DATASET_ID, PILOT_DATASET_VERSION));
+    try {
+      const root = direct.records.find((record) => record.path === "flop");
+      const turn = direct.records.find(
+        (record) => record.path === "flop/HU_BB:check/HU_BTN:bet:5/HU_BB:call/turn:3c",
+      );
+      expect(root).toBeTruthy();
+      expect(turn).toBeTruthy();
+      expect(spotFingerprint(pilotRootSpot())).toBe(spotFingerprint(spotFor(direct, root!)));
+      expect(spotFingerprint(pilotTurnDonkSpot())).toBe(spotFingerprint(spotFor(direct, turn!)));
+    } finally {
+      closeLibrary(direct);
+    }
+
+    const hit = await lookupLibraryHand(
+      { datasetId: PILOT_DATASET_ID, datasetVersion: PILOT_DATASET_VERSION, handKey: "2h2d", spot: pilotRootSpot() },
+      full.url,
+    );
+    expect(hit.kind).toBe("hit");
+    if (hit.kind !== "hit") return;
+    expect(hit.provenance.datasetVersion).toBe(PILOT_DATASET_VERSION);
+    expect(hit.provenance.qualityLabel).toBe("solver-approximation");
+    expect(hit.provenance.studyAuthorization.allowed).toBe(false);
+    expect(hit.node.dataCompleteness).toBe("freqs-without-ev");
+    expect(hit.node.evByAction).toBeUndefined();
+    const check = hit.node.mix.actions.find((action) => action.type === "check");
+    const bet = hit.node.mix.actions.find((action) => action.type === "bet");
+    expect(check?.frequency).toBeCloseTo(ROOT_CHECK, 6);
+    expect(bet?.toChips).toBe(5);
+    const frequencies = hit.node.mix.actions.map((action) => action.frequency);
+    expect(frequencies.every((frequency) => frequency === 0)).toBe(false);
+    expect(new Set(frequencies).size).toBeGreaterThan(1);
+  });
+
+  it("misses an absent hand and does not invent frequencies", async () => {
+    const miss = await lookupLibraryHand(
+      {
+        datasetId: PILOT_DATASET_ID,
+        datasetVersion: PILOT_DATASET_VERSION,
+        handKey: "3c2d",
+        spot: pilotTurnDonkSpot(),
+      },
+      full.url,
+    );
+    expect(miss).toEqual({ kind: "miss", reason: "hand-key-missing", detail: "absent-strategy" });
+    expect(JSON.stringify(miss)).not.toContain("frequency");
+  });
+
+  it("misses a version that was not requested instead of serving iter640", async () => {
+    const miss = await lookupLibraryHand(
+      { datasetId: PILOT_DATASET_ID, datasetVersion: "iter999", handKey: "2h2d", spot: pilotRootSpot() },
+      full.url,
+    );
+    expect(miss).toEqual({ kind: "miss", reason: "unknown-required-field", detail: "dataset-version" });
+  });
+
+  it("reports a missing package from an empty catalog", async () => {
+    const status = await readLibraryHost(empty.url);
+    expect(status?.packages).toEqual([]);
+    const miss = await lookupLibraryHand(
+      { datasetId: PILOT_DATASET_ID, datasetVersion: PILOT_DATASET_VERSION, handKey: "2h2d", spot: pilotRootSpot() },
+      empty.url,
+    );
+    expect(miss).toEqual({ kind: "miss", reason: "no-dataset", detail: "package-missing" });
+  });
+
+  it("keeps a stopped process as a miss", async () => {
+    const miss = await lookupLibraryHand(
+      { datasetId: PILOT_DATASET_ID, datasetVersion: PILOT_DATASET_VERSION, handKey: "2h2d", spot: pilotRootSpot() },
+      "http://127.0.0.1:39991",
+    );
+    expect(miss).toEqual({ kind: "miss", reason: "no-dataset", detail: "helper-unavailable" });
+  });
+
+  it("answers a Chromium preflight for a lookup", async () => {
+    const response = await fetch(`${full.url}/v1/lookup`, {
+      method: "OPTIONS",
+      headers: {
+        origin: "http://127.0.0.1:4188",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type",
+      },
+    });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(response.headers.get("access-control-allow-origin")).toBe("http://127.0.0.1:4188");
+    expect(response.headers.get("access-control-allow-headers")).toBe("content-type");
+  });
+
+  it("rejects a path, a bad body, and a route without reading a strategy", async () => {
+    const path = await fetch(`${full.url}/v1/lookup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        datasetId: PILOT_DATASET_ID,
+        datasetVersion: PILOT_DATASET_VERSION,
+        handKey: "2h2d",
+        spot: pilotRootSpot(),
+        path: "/tmp/postflop-library/srp-ahkd2c/hu-srp-ahkd2c-iter640.gto",
+      }),
+    }).then((response) => response.json() as Promise<StrategyLookupResult>);
+    expect(path).toEqual({ kind: "miss", reason: "unknown-required-field", detail: "path" });
+
+    const bad = await fetch(`${full.url}/v1/lookup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{",
+    }).then((response) => response.json() as Promise<StrategyLookupResult>);
+    expect(bad).toEqual({ kind: "miss", reason: "unknown-required-field", detail: "request" });
+
+    const route = await fetch(`${full.url}/v1/files`).then((response) => response.json() as Promise<StrategyLookupResult>);
+    expect(route).toEqual({ kind: "miss", reason: "unknown-required-field", detail: "route" });
+  });
+
+  it("reports a damaged package, a damaged block, and a version that does not match the folder", async () => {
+    const magic = await lookupLibraryHand(
+      { datasetId: PILOT_DATASET_ID, datasetVersion: "broken-magic", handKey: "2h2d", spot: pilotRootSpot() },
+      damaged.url,
+    );
+    expect(magic).toEqual({ kind: "miss", reason: "validation-failed", detail: "package" });
+
+    const block = await lookupLibraryHand(
+      { datasetId: PILOT_DATASET_ID, datasetVersion: "iter640-fixture", handKey: "2h2d", spot: fixtureSpot },
+      damaged.url,
+    );
+    expect(block).toEqual({ kind: "miss", reason: "validation-failed", detail: "block-read" });
+
+    const identity = await lookupLibraryHand(
+      { datasetId: PILOT_DATASET_ID, datasetVersion: PILOT_DATASET_VERSION, handKey: "2h2d", spot: pilotRootSpot() },
+      damaged.url,
+    );
+    expect(identity).toEqual({ kind: "miss", reason: "validation-failed", detail: "identity" });
+    expect(JSON.stringify(identity)).not.toContain("0.9679");
+  });
+
+  it("leaves learning history in place when the library misses", async () => {
+    const store = new MemoryStorageAdapter();
+    const record = {
+      id: "dec-library-independent",
+      at: "2026-12-18T00:00:00.000Z",
+      source: "table",
+      decideFirst: true,
+      snapshotRef: "snap-library-independent",
+      spot: pilotRootSpot(),
+      heroHandClass: "22",
+      legalActions: [],
+      heroAction: { type: "check", toChips: null, amountAdded: null, unit: "chips", allIn: false },
+      sizeMapStatus: "n/a",
+      grading: {
+        grade: "ungraded",
+        method: "none",
+        inMix: null,
+        evLossAvailable: false,
+        unavailableReason: "no-baseline",
+        policyId: "od4-unresolved",
+        policyVersion: "0",
+      },
+      gradingRevision: 1,
+    } satisfies DecisionRecord;
+    await store.appendDecision(record);
+    await lookupLibraryHand(
+      { datasetId: PILOT_DATASET_ID, datasetVersion: PILOT_DATASET_VERSION, handKey: "2h2d", spot: pilotRootSpot() },
+      "http://127.0.0.1:39991",
+    );
+    await lookupLibraryHand(
+      { datasetId: PILOT_DATASET_ID, datasetVersion: "iter999", handKey: "2h2d", spot: pilotRootSpot() },
+      full.url,
+    );
+    const listed = await store.listDecisions();
+    expect(listed.map((item) => item.id)).toEqual(["dec-library-independent"]);
+    expect(listed[0]?.datasetVersion).toBeUndefined();
+  });
+
+  it("drops frequencies if a miss body still carries them", () => {
+    const cleaned = normalizeLookupResponse({
+      kind: "miss",
+      reason: "hand-key-missing",
+      detail: "absent-strategy",
+      node: { mix: { actions: [{ type: "check", frequency: 0.5 }, { type: "bet", frequency: 0.5 }] } },
+    });
+    expect(cleaned).toEqual({ kind: "miss", reason: "hand-key-missing", detail: "absent-strategy" });
+  });
+
+  it("does not name a solver save in the host", () => {
+    const source = readFileSync(
+      fileURLToPath(new URL("../../src/strategy/postflop-library/host.ts", import.meta.url)),
+      "utf8",
+    );
+    expect(source.includes(".gto")).toBe(false);
+    expect(source.includes("PokerData")).toBe(false);
+  });
+});

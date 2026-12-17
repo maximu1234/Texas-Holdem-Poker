@@ -13,6 +13,7 @@ import {
 import { applyDecisionToPlayerModel, applyLayerEvidence, recordCheckpoint } from "../../src/academy/player-model.js";
 import {
   EDUCATIONAL_6MAX_PREFLOP_ID,
+  EDUCATIONAL_6MAX_PREFLOP_VERSION,
   buildEducational6maxPreflopDataset,
 } from "../../src/strategy/datasets/educational-6max-preflop.js";
 import { StrategyStore } from "../../src/strategy/store.js";
@@ -435,7 +436,7 @@ function layers(model: PlayerModel, nodeId: string): string[] {
 }
 
 function chartSupport(chart: StrategyStore, line: string, position: string, hand: string): string[] {
-  const dataset = chart.get(EDUCATIONAL_6MAX_PREFLOP_ID);
+  const dataset = chart.get(EDUCATIONAL_6MAX_PREFLOP_ID, EDUCATIONAL_6MAX_PREFLOP_VERSION);
   const node = [...(dataset?.nodes.values() ?? [])].find(
     (item) => item.spot.line === line && item.spot.heroPosition === position && item.handKey === hand,
   );

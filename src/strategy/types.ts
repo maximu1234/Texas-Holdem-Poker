@@ -170,6 +170,11 @@ export interface PermittedDecisionConfig {
   format: GameFormat;
   objective: EconomicObjective;
   datasetPrefs?: string[];
+  /**
+   * Published dataset version to read. The store does not substitute another
+   * version when this is omitted or does not match.
+   */
+  datasetVersion?: string;
   rakeModelId?: string | null;
   adviceMode?: "immediate" | "decide-first" | "facts-only";
   adviceLevel?: "beginner" | "intermediate" | "advanced";
@@ -309,7 +314,10 @@ export interface DecisionRecord {
   sizeMapStatus: "mapped" | "unmapped" | "fallback" | "n/a";
   baselineMix?: StrategyMix | null;
   provenanceId?: string;
+  datasetId?: string;
   datasetVersion?: string;
+  strategySource?: string;
+  qualityLabel?: BaselineQualityLabel;
   grading: GradingResult;
   gradingRevision: number;
 }

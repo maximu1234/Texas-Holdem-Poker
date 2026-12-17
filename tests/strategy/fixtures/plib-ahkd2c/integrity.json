@@ -1,0 +1,32 @@
+{
+  "absentHands": 228,
+  "codec": "zlib",
+  "codecLevel": 1,
+  "decisionNodes": 5,
+  "files": {
+    "blocks.bin": {
+      "bytes": 47086,
+      "sha256": "d426e78e79ce207d2fd66bc3b854d9a17e6de0adac7254a7367e9c90735411ec"
+    },
+    "index.plib": {
+      "bytes": 7927,
+      "sha256": "3f336d44972ebc09333bd547ce089e5bc3ab4a99a62dd329dec9b2d9ee1a1625"
+    },
+    "manifest.json": {
+      "bytes": 2574,
+      "sha256": "97b481f95c820e5c9dd230073619a6153c1e20b28c05d6b51b8e9af2daee512e"
+    },
+    "provenance.json": {
+      "bytes": 1428,
+      "sha256": "eef62623bed017e9b6c4fb91a79d5dc752dfa67c74e99f73a08d148646b6bcb9"
+    },
+    "source.json": {
+      "bytes": 762,
+      "sha256": "e543624ede441e356605923e96050bf31f7203eaca63f6bd5ba3a3e89b21592a"
+    }
+  },
+  "format": "plib-v1",
+  "presentHands": 5652,
+  "regretsCopied": 0,
+  "sourceSha256": "ab4008b2e87aa83e04715cbbdf39d865c7393cd34af66ba2166735892bdd3205"
+}

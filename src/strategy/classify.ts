@@ -1,4 +1,6 @@
 import type { ObservedLogEntry, PlayerObservation } from "../observation/types.js";
+import { canonicalHuActionHistory, canonicalHuStackOrder } from "./canonical.js";
+import { PILOT_RAKE_MODEL_ID, PILOT_SIZING_SET_ID, PILOT_STACK_BUCKET } from "./postflop-library/pilot.js";
 import { applyPostflopLibrary, type PostflopLibrary } from "./postflop.js";
 import { normalizePosition } from "./position.js";
 import type {
@@ -39,6 +41,72 @@ function isHeroBb(view: PlayerObservation): boolean {
 
 function hasCheckAvailable(view: PlayerObservation): boolean {
   return view.legalActions.some((a) => a.type === "check");
+}
+
+const SHELF_OPEN_BB = 2.5;
+const SHELF_THREE_BET_BB = 10;
+const SHELF_FOUR_BET_BB = 40;
+
+function exactBb(to: number, bigBlind: number, sizeBb: number): boolean {
+  return Number.isFinite(to) && Number.isFinite(bigBlind) && bigBlind > 0 && to === sizeBb * bigBlind;
+}
+
+function seatPosition(view: PlayerObservation, seat: number): string | null {
+  const found = view.seats.find((item) => item.seat === seat);
+  if (!found) return null;
+  const named = normalizePosition("hu-cash", found.seatsFromButton, 2);
+  return named.ambiguous ? null : named.position;
+}
+
+/**
+ * Exact preflop node of hu-cash-preflop-shelf1.
+ * The key matches the published node. Any other price or sequence returns null.
+ */
+export function matchHuPreflopShelf(view: PlayerObservation): string | null {
+  if (view.street !== "preflop" || view.seats.length !== 2 || view.bigBlind <= 0) return null;
+  if (view.actor !== view.seat) return null;
+  const hero = seatPosition(view, view.seat);
+  if (!hero) return null;
+  const pre = view.actions.filter((entry) => entry.street === "preflop");
+  const raiseTo = (entry: ObservedLogEntry, sizeBb: number) =>
+    (entry.action.type === "raise" || entry.action.type === "bet") &&
+    exactBb(entry.action.to, view.bigBlind, sizeBb);
+
+  if (pre.length === 0) {
+    if (hero !== "HU_BTN" || view.toCall <= 0 || view.activeCount !== 2) return null;
+    return "hu-preflop:unopened:HU_BTN";
+  }
+  if (
+    pre.length === 1 &&
+    raiseTo(pre[0]!, SHELF_OPEN_BB) &&
+    seatPosition(view, pre[0]!.seat) === "HU_BTN" &&
+    hero === "HU_BB"
+  ) {
+    return "hu-preflop:facing-open:HU_BB";
+  }
+  if (
+    pre.length === 2 &&
+    raiseTo(pre[0]!, SHELF_OPEN_BB) &&
+    seatPosition(view, pre[0]!.seat) === "HU_BTN" &&
+    raiseTo(pre[1]!, SHELF_THREE_BET_BB) &&
+    seatPosition(view, pre[1]!.seat) === "HU_BB" &&
+    hero === "HU_BTN"
+  ) {
+    return "hu-preflop:facing-3bet:HU_BTN";
+  }
+  if (
+    pre.length === 3 &&
+    raiseTo(pre[0]!, SHELF_OPEN_BB) &&
+    seatPosition(view, pre[0]!.seat) === "HU_BTN" &&
+    raiseTo(pre[1]!, SHELF_THREE_BET_BB) &&
+    seatPosition(view, pre[1]!.seat) === "HU_BB" &&
+    raiseTo(pre[2]!, SHELF_FOUR_BET_BB) &&
+    seatPosition(view, pre[2]!.seat) === "HU_BTN" &&
+    hero === "HU_BB"
+  ) {
+    return "hu-preflop:facing-4bet-plus:HU_BB";
+  }
+  return null;
 }
 
 /**
@@ -183,6 +251,13 @@ export function serializeActionHistory(view: PlayerObservation): string {
  * raises. Postflop depth stays the chips behind, because earlier streets have
  * already left the stack.
  */
+function buyInBb(view: PlayerObservation): number | null {
+  if (view.bigBlind <= 0) return null;
+  const buyIns = view.seats.map((seat) => (seat.stack + seat.contributed) / view.bigBlind);
+  if (buyIns.length === 0 || buyIns.some((value) => Math.abs(value - 100) > 1e-9)) return null;
+  return 100;
+}
+
 function stacksBb(view: PlayerObservation): number[] {
   return view.seats.map((seat) => seatDepthBb(view, seat));
 }
@@ -248,11 +323,28 @@ export function classifySpotKey(
   }
 
   const eff = effectiveStack(view, config.format);
+  const huPostflop = config.format === "hu-cash" && view.street !== "preflop";
+  const shelfPreflop = config.format === "hu-cash" && view.street === "preflop" ? matchHuPreflopShelf(view) : null;
+  if (config.format === "hu-cash" && view.street === "preflop" && !shelfPreflop) {
+    unknownFlags.push("hu-preflop-price-unconfirmed");
+  }
+  const canonicalHistory = huPostflop ? canonicalHuActionHistory(view) : null;
+  const canonicalStacks = huPostflop
+    ? canonicalHuStackOrder(view, (seat) => seatDepthBb(view, seat))
+    : null;
+  if (huPostflop && canonicalHistory == null && !unknownFlags.includes("position-ambiguous")) {
+    unknownFlags.push("position-ambiguous");
+  }
+  if (huPostflop && view.board.length < (view.street === "flop" ? 3 : view.street === "turn" ? 4 : 5)) {
+    unknownFlags.push("board-incomplete");
+  }
 
   if (config.format.endsWith("-mtt") && config.objective === "chip-ev") {
     // Allowed; ante may still be unknown.
   }
   if (view.bigBlind <= 0) unknownFlags.push("big-blind-unknown");
+
+  const pilotTree = huPostflop && buyInBb(view) === 100;
 
   return {
     format: config.format,
@@ -262,11 +354,13 @@ export function classifySpotKey(
     participants,
     activeCount: view.activeCount,
     line,
-    stacksBb: stacksBb(view),
+    stacksBb: canonicalStacks ?? stacksBb(view),
     effectiveStackBb: eff.effectiveStackBb,
     effectiveStackMethod: eff.effectiveStackMethod,
-    actionHistoryKey: serializeActionHistory(view),
-    rakeModelId: config.rakeModelId ?? null,
+    actionHistoryKey: shelfPreflop ?? canonicalHistory ?? serializeActionHistory(view),
+    ...(pilotTree
+      ? { stackBucket: PILOT_STACK_BUCKET, sizingSetId: PILOT_SIZING_SET_ID, rakeModelId: PILOT_RAKE_MODEL_ID }
+      : { rakeModelId: config.rakeModelId ?? null }),
     anteBb:
       view.ante != null && view.bigBlind > 0 ? view.ante / view.bigBlind : null,
     tournamentContextId: config.tournamentContextId ?? null,

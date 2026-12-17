@@ -486,7 +486,11 @@ See Architecture for technical detail. Product rules:
 5. Every imported artifact stores license/provenance notes; unresolved license → do not ship as `solver-gto`.
 6. Vendor capabilities below are **inspiration / possible local use**, not guaranteed integrations. Legal permission is an **Owner Decision** and must be verified against the owner’s actual license — documentation does not grant rights.
 
-Relevant tool families (non-exhaustive): PioSOLVER, GTO+, HRC, ICMIZER-class ICM tools, public educational charts, owner-exported databases from study tools the owner legally uses. Vendor marketing feature lists are **not** acceptance criteria.
+**Owner constraint.** No commercial solver license, subscription, paid API, or paid strategy database will be bought. Solver research (roadmap S1) may consider only free open-source projects, free programs with permitted personal use, open datasets under their own licenses, and free tools that run locally.
+
+The S1 research list is GTOpen, TexasSolver, ART/GTO, Pokeria, Desktop Postflop, and Simple Preflop Holdem. That list is not an approved dependency set. PioSOLVER and GTO+ are not mandatory candidates, because full use requires payment. HRC and ICMIZER-class tools remain examples of families whose license must be verified; they are not S1 candidates unless a zero-cost personal edition exists.
+
+A price of zero does not allow copying a program’s source into this repository. An open-source code license does not license datasets, weights, or precomputed solutions shipped beside that code. Vendor marketing feature lists are **not** acceptance criteria. Public educational charts remain usable only when their own license allows it, and only under `educational-chart` or `heuristic`, never by relabeling them `solver-gto`.
 
 ---
 
@@ -613,7 +617,7 @@ Status of each: **unresolved** until the owner decides.
 
 | ID | Decision |
 | --- | --- |
-| **OD-1** | Which solvers/databases will be used as primary baseline sources, and which export formats to validate first? |
+| **OD-1** | Which zero-cost local solvers or open datasets will be used as primary baseline sources, and which export formats to validate first? Paid licenses, subscriptions, paid APIs, and paid databases are out of scope |
 | **OD-2** | Accept educational-chart preflop for training before any solver import? |
 | **OD-3** | Large strategy storage preference: IndexedDB only vs OpFS vs user-selected directory (knowing browser quotas are limited)? |
 | **OD-4** | Numeric grading policy: EV numerical tolerance, indifference band, mix frequency floor, and `solver-gto` exploitability thresholds? |
@@ -626,6 +630,10 @@ Status of each: **unresolved** until the owner decides.
 | **OD-11** | Mastery threshold / SRS parameter policy (owner-tuned vs suggested defaults to be reviewed)? |
 | **OD-12** | Whether to invest in external hand-history import for transfer analytics? |
 
+The owner separately approved a localhost reader for one unpublished flop package. That reader is an access path for the pilot. It does not select IndexedDB, OpFS, or a user-selected directory, so OD-3 stays unresolved. It does not close C2.
+
+The owner later accepted that one flop as a limited prototype for educational grading: membership only, `mixed-ok` when the action is present and `ungraded` otherwise. That grant does not close OD-4, OD-5, or OD-12, does not add numeric thresholds, and does not change the dataset quality label to `solver-gto`. The sealed package keeps `studyAuthorization.allowed` false. The learning cycle applies the grant to a copied provenance.
+
 ---
 
 ## 20. Document control
@@ -634,3 +642,4 @@ Status of each: **unresolved** until the owner decides.
 - Existing `TRAINER_SPEC.md` remains the binding MVP Trainer contract until an approved migration note says otherwise.
 - Implementation must not start from this draft until the owner approves.
 - This corrective revision preserves the original draft’s mission and module set while repairing R5, situation identity, grading, provenance, storage honesty, learning contracts, analytics, transfer claims, and phase logic.
+- Solver research is constrained to zero-cost local tools. OD-1 stays open inside that set. A free program is not permission to copy its source, and a code license is not a license for datasets shipped with it.

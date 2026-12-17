@@ -12,7 +12,7 @@ import { callEv, foldEv, potOdds } from "../../src/math/odds.js";
 import { potEquity } from "../../src/math/validate.js";
 import { seededRandomSource } from "../../src/domain/random.js";
 import { Hand } from "../../src/engine/hand.js";
-import { observe } from "../../src/observation/observe.js";
+import { chipsInPlay, observe } from "../../src/observation/observe.js";
 import { TrainerPort } from "../../src/ui/table/trainer-port.js";
 import { BotSession, createSeededDeckFactory } from "../../src/ui/table/bot-session.js";
 import { HeadsUpTable } from "../../src/ui/table/session.js";
@@ -223,7 +223,7 @@ describe("двухэтапная модель скоринга", () => {
   it("паритет potOdds и callEv с math сохраняется", () => {
     const view = heroFacingRaise(11);
     const facts = buildFacts(view);
-    const mathOdds = potOdds(view.pot, view.toCall);
+    const mathOdds = potOdds(chipsInPlay(view), view.toCall);
     expect(facts.potOdds!.requiredEquity).toBe(mathOdds.requiredEquity);
     const call = scoreLegalActions(facts).find((s) => s.action.type === "call")!;
     const expected = callEv(potEquity(facts.strengthEstimate.value), facts.pot, view.toCall);

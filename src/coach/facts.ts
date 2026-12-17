@@ -3,6 +3,7 @@ import { flushDraw, madeBand } from "../ai/postflop.js";
 import type { Card } from "../domain/card.js";
 import { improvingOuts } from "../math/outs.js";
 import { potOdds } from "../math/odds.js";
+import { chipsInPlay } from "../observation/observe.js";
 import type { PlayerObservation } from "../observation/types.js";
 import type { FactSnapshot, OutsFact, PotOddsFact } from "./types.js";
 
@@ -67,13 +68,14 @@ export function buildFacts(view: PlayerObservation): FactSnapshot {
     throw new Error("Факты строятся только из PlayerObservation");
   }
   const heroSeat = view.seats.find((seat) => seat.seat === view.seat);
-  const odds = potOddsFact(view.pot, view.toCall);
+  const pot = chipsInPlay(view);
+  const odds = potOddsFact(pot, view.toCall);
   const outs = outsFact(view.holeCards, view.board);
   return {
     kind: "fact-snapshot",
     street: view.street,
     phase: view.phase,
-    pot: view.pot,
+    pot,
     toCall: view.toCall,
     activeCount: view.activeCount,
     holeCardCount: view.holeCards.length,

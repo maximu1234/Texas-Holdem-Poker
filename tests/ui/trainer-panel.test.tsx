@@ -19,10 +19,10 @@ describe("панель тренера на столах", () => {
     expect(panel).toBeTruthy();
     expect(within(panel).queryByTestId("trainer-recommendation")).toBeNull();
     expect(panel.querySelector("[data-trainer-recommendation]")).toBeNull();
-    expect(within(panel).getByText(/Сделайте действие за столом/i)).toBeTruthy();
+    expect(within(panel).getByText(/библиотека HU/i)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Колл 1" }));
-    expect(panel.querySelector("[data-trainer-recommendation]")).toBeTruthy();
+    expect(panel.querySelector("[data-trainer-recommendation]")).toBeNull();
   });
 
   it("HU: выключение убирает панель с сукна", async () => {
@@ -40,7 +40,8 @@ describe("панель тренера на столах", () => {
     render(<TableScreen random={seededRandomSource(11)} />);
     await user.selectOptions(screen.getByLabelText("Режим тренера"), "immediate");
     const panel = screen.getByRole("complementary", { name: "Панель тренера" });
-    expect(panel.querySelector("[data-trainer-recommendation]")).toBeTruthy();
+    expect(panel.querySelector("[data-trainer-recommendation]")).toBeNull();
+    expect(panel.textContent ?? "").toMatch(/библиотека HU/);
     expect(panel.textContent ?? "").not.toMatch(/\bGTO\b/);
   });
 

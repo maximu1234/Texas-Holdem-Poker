@@ -1132,6 +1132,10 @@ footer { margin-top: 1.2rem; }
 
 .bot-table .pt-pots-panel { margin-top: 0.6rem; }
 .bot-table .pt-wait { margin: 0; }
+.bot-table .table-chart-review {
+  margin: 0.6rem 0 0;
+  overflow-wrap: anywhere;
+}
 
 /* Heads-up «Стол»: тот же овал, свой компактный sizing в ряд */
 .hu-table .hu-toolbar {

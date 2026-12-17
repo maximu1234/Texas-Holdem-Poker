@@ -1,5 +1,6 @@
 import { parseCards } from "../../src/domain/card.js";
 import type { PlayerObservation } from "../../src/observation/types.js";
+import { EDUCATIONAL_6MAX_PREFLOP_VERSION } from "../../src/strategy/datasets/educational-6max-preflop.js";
 import type { PermittedDecisionConfig } from "../../src/strategy/types.js";
 
 export const CONFIG_6MAX: PermittedDecisionConfig = {
@@ -7,6 +8,7 @@ export const CONFIG_6MAX: PermittedDecisionConfig = {
   objective: "chip-ev",
   adviceMode: "decide-first",
   adviceLevel: "beginner",
+  datasetVersion: EDUCATIONAL_6MAX_PREFLOP_VERSION,
 };
 
 function seats6(heroSeat: number) {

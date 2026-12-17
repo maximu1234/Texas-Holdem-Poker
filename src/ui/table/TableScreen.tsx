@@ -294,6 +294,8 @@ export function TableScreen({ random }: { random?: RandomSource }) {
     isHeroToAct: snap.engine.phase === "betting" && snap.engine.actor === snap.viewedSeat,
     handKey: table.handKey(),
     logLength: trainerObs.actions.length,
+    withholdRecommendation: true,
+    withholdKind: "library",
   });
   const trainerSettings = trainer.settings();
 
@@ -317,9 +319,10 @@ export function TableScreen({ random }: { random?: RandomSource }) {
       },
       { format: "hu-cash" },
     )
-      .then((result) => {
-        if (result.recorded) setAcademyNote(null);
-      })
+        .then((result) => {
+          if (result.recorded && result.note) setAcademyNote(result.note);
+          else if (result.recorded) setAcademyNote(null);
+        })
       .catch(() => {
         setAcademyNote(ACADEMY_DECISION_NOT_SAVED_RU);
       });

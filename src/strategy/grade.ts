@@ -64,11 +64,16 @@ export function resolveSizeMapStatus(
     // Class-level mix without size tags — type match is sufficient.
     return "mapped";
   }
-  // Size tags present: without OD-10 we cannot map absolute chips → sizeTag.
-  // Only map if an untagged sibling exists alongside tagged ones.
-  const untagged = matches.filter((a) => a.sizeTag == null || a.sizeTag === "");
-  if (untagged.length > 0) return "mapped";
-  return "unmapped";
+  // A size tag does not block an exact chip match. Nearest size stays off (OD-10).
+  const heroTo = hero.toChips;
+  if (heroTo == null || !Number.isFinite(heroTo)) return "unmapped";
+  const exact = matches.some(
+    (action) =>
+      action.toChips != null &&
+      Number.isFinite(action.toChips) &&
+      Math.abs(action.toChips - heroTo) <= 0.01,
+  );
+  return exact ? "mapped" : "unmapped";
 }
 
 /**

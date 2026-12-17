@@ -5,7 +5,10 @@ import { potEquity } from "../math/validate.js";
 import { icmEquities } from "../math/icm.js";
 import type { StrategyNode } from "../strategy/types.js";
 import type { StrategyStore } from "../strategy/store.js";
-import { EDUCATIONAL_6MAX_PREFLOP_ID } from "../strategy/datasets/educational-6max-preflop.js";
+import {
+  EDUCATIONAL_6MAX_PREFLOP_ID,
+  EDUCATIONAL_6MAX_PREFLOP_VERSION,
+} from "../strategy/datasets/educational-6max-preflop.js";
 import { separateEconomicDisplays } from "./mtt.js";
 import { isMastered } from "./curriculum.js";
 import { recordCheckpoint, applyLayerEvidence } from "./player-model.js";
@@ -109,7 +112,7 @@ function findChartNode(
   position: string,
   handKey: string,
 ): StrategyNode | null {
-  const dataset = store.get(EDUCATIONAL_6MAX_PREFLOP_ID);
+  const dataset = store.get(EDUCATIONAL_6MAX_PREFLOP_ID, EDUCATIONAL_6MAX_PREFLOP_VERSION);
   if (!dataset) return null;
   for (const node of dataset.nodes.values()) {
     if (
@@ -206,7 +209,7 @@ export function publishedRowsForTask(store: StrategyStore, task: PracticeTask): 
 }
 
 function lineNodes(store: StrategyStore, line: string): StrategyNode[] {
-  const dataset = store.get(EDUCATIONAL_6MAX_PREFLOP_ID);
+  const dataset = store.get(EDUCATIONAL_6MAX_PREFLOP_ID, EDUCATIONAL_6MAX_PREFLOP_VERSION);
   if (!dataset) return [];
   const seen = new Set<string>();
   const nodes: StrategyNode[] = [];

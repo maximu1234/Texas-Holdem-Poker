@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildEducational6maxPreflopDataset } from "../../src/strategy/datasets/educational-6max-preflop.js";
+import {
+  buildEducational6maxPreflopDataset,
+  EDUCATIONAL_6MAX_PREFLOP_VERSION,
+} from "../../src/strategy/datasets/educational-6max-preflop.js";
 import { validateAndBuildDataset, mix } from "../../src/strategy/import.js";
 import { StrategyStore } from "../../src/strategy/store.js";
 import { classifySpotKey } from "../../src/strategy/classify.js";
@@ -15,7 +18,7 @@ describe("A3 strategy store / import", () => {
     const spot = classifySpotKey(unopenedUtgAa(), CONFIG_6MAX);
     const handKey = handKeyFromObservation(unopenedUtgAa());
     expect(handKey).toBe("AA");
-    const hit = store.getBaseline(spot, handKey);
+    const hit = store.getBaseline(spot, handKey, undefined, EDUCATIONAL_6MAX_PREFLOP_VERSION);
     expect(hit.kind).toBe("hit");
     if (hit.kind === "hit") {
       expect(hit.provenance.qualityLabel).not.toBe("solver-gto");
@@ -27,7 +30,7 @@ describe("A3 strategy store / import", () => {
     const store = new StrategyStore();
     store.publish(buildEducational6maxPreflopDataset());
     const spot = classifySpotKey(unopenedUtgAa(), CONFIG_6MAX);
-    const miss = store.getBaseline(spot, "32o");
+    const miss = store.getBaseline(spot, "32o", undefined, EDUCATIONAL_6MAX_PREFLOP_VERSION);
     expect(miss.kind).toBe("miss");
   });
 
@@ -38,12 +41,16 @@ describe("A3 strategy store / import", () => {
       ...CONFIG_6MAX,
       format: "hu-cash",
     });
-    expect(store.getBaseline(spot, "AA").kind).toBe("miss");
+    expect(store.getBaseline(spot, "AA", undefined, EDUCATIONAL_6MAX_PREFLOP_VERSION).kind).toBe(
+      "miss",
+    );
     const spotIcm = classifySpotKey(unopenedUtgAa(), {
       ...CONFIG_6MAX,
       objective: "icm-monetary",
     });
-    expect(store.getBaseline(spotIcm, "AA").kind).toBe("miss");
+    expect(
+      store.getBaseline(spotIcm, "AA", undefined, EDUCATIONAL_6MAX_PREFLOP_VERSION).kind,
+    ).toBe("miss");
   });
 
   it("rejects corrupt import (bad frequencies / fake solver-gto chart)", () => {

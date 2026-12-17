@@ -1,0 +1,25 @@
+{
+  "algorithm": "dcfr",
+  "board": [
+    "Ah",
+    "Kd",
+    "2c"
+  ],
+  "gtoBytes": 7396292257,
+  "gtoInode": 418957879,
+  "gtoPath": "/tmp/postflop-library/srp-ahkd2c/hu-srp-ahkd2c-iter640.gto",
+  "gtoSha256": "ab4008b2e87aa83e04715cbbdf39d865c7393cd34af66ba2166735892bdd3205",
+  "iteration": 640,
+  "magic": "GTOSOLVE2",
+  "potType": "srp",
+  "rakeModelId": "rake-0",
+  "ranges": {
+    "bbSha256": "8274c1af1476620e3308f8ccbc38719582bec90c8895843ccf7f682d9b00581c",
+    "btnSha256": "5d1fd0091e3ac88cd4c2320f98ab0875ec43da502516041e405662d9d903a957"
+  },
+  "sizingSetId": "hu-srp-open2.5-b50-r100-d50-cap1-ai100",
+  "solver": "GTOpen",
+  "solverCommit": "e3f8a39127c43c016880d4103531d8cc5042bc27",
+  "solverVersion": "1.48.5",
+  "stackBucket": "start:100"
+}

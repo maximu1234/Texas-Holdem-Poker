@@ -1,5 +1,8 @@
 import type { PlayerModel } from "../persist/types.js";
-import { EDUCATIONAL_6MAX_PREFLOP_ID } from "../strategy/datasets/educational-6max-preflop.js";
+import {
+  EDUCATIONAL_6MAX_PREFLOP_ID,
+  EDUCATIONAL_6MAX_PREFLOP_VERSION,
+} from "../strategy/datasets/educational-6max-preflop.js";
 import type { StrategyStore } from "../strategy/store.js";
 import { recordCheckpoint } from "./player-model.js";
 
@@ -28,7 +31,7 @@ export interface RangeConstructionTask {
  * The answer is the set of hand classes already in the chart. No extra class is added.
  */
 export function rangeConstructionTasks(store: StrategyStore): RangeConstructionTask[] {
-  const dataset = store.get(EDUCATIONAL_6MAX_PREFLOP_ID);
+  const dataset = store.get(EDUCATIONAL_6MAX_PREFLOP_ID, EDUCATIONAL_6MAX_PREFLOP_VERSION);
   if (!dataset) return [];
   const handsBySpot = new Map<string, { line: string; position: string; hands: Set<string> }>();
   const chartHands = new Set<string>();

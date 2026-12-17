@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildEducational6maxPreflopDataset } from "../../src/strategy/datasets/educational-6max-preflop.js";
+import {
+  buildEducational6maxPreflopDataset,
+  EDUCATIONAL_6MAX_PREFLOP_VERSION,
+} from "../../src/strategy/datasets/educational-6max-preflop.js";
 import {
   gradeAgainstBaseline,
   gradingMethodForLabel,
@@ -16,7 +19,7 @@ describe("A3 store exact match / no fuzzy stack", () => {
     store.publish(buildEducational6maxPreflopDataset());
     const spot = classifySpotKey(unopenedUtgAa(), CONFIG_6MAX);
     expect(spot.effectiveStackBb).toBe(100);
-    const hit = store.getBaseline(spot, "AA");
+    const hit = store.getBaseline(spot, "AA", undefined, EDUCATIONAL_6MAX_PREFLOP_VERSION);
     expect(hit.kind).toBe("hit");
   });
 
@@ -26,7 +29,9 @@ describe("A3 store exact match / no fuzzy stack", () => {
     store.publish(ds);
     const spot = classifySpotKey(unopenedUtgAa(), CONFIG_6MAX);
     const wide: SpotKey = { ...spot, effectiveStackBb: 112 };
-    expect(store.getBaseline(wide, "AA").kind).toBe("miss");
+    expect(store.getBaseline(wide, "AA", undefined, EDUCATIONAL_6MAX_PREFLOP_VERSION).kind).toBe(
+      "miss",
+    );
     // fingerprint differs
     expect(nodeKey(wide, "AA")).not.toBe(nodeKey(spot, "AA"));
   });

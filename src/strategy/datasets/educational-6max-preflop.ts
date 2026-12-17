@@ -11,6 +11,8 @@ import type { DatasetManifest, PreflopLine, SpotKey, StrategyProvenance } from "
 const DATASET_ID = "edu-6max-cash-preflop-100bb";
 const DATASET_VERSION = "1.0.0";
 
+export const EDUCATIONAL_6MAX_PREFLOP_VERSION = DATASET_VERSION;
+
 function baseSpot(
   position: string,
   line: PreflopLine,
@@ -203,9 +205,23 @@ function indexLiveStackMethod(dataset: PublishedDataset): PublishedDataset {
     if (!other) continue;
     const aliasSpot: SpotKey = { ...node.spot, effectiveStackMethod: other };
     const key = nodeKey(aliasSpot, node.handKey);
-    if (dataset.nodes.has(key)) continue;
-    dataset.nodes.set(key, { ...node, spot: aliasSpot });
+    if (!dataset.nodes.has(key)) {
+      dataset.nodes.set(key, { ...node, spot: aliasSpot });
+    }
   }
+  // Unopened nodes are stored at activeCount 6. A later position opens after
+  // folds, so the live count is smaller. The mix does not change.
+  for (const node of [...dataset.nodes.values()]) {
+    if (node.spot.line !== "unopened") continue;
+    for (const activeCount of [2, 3, 4, 5, 6]) {
+      if (activeCount === node.spot.activeCount) continue;
+      const aliasSpot: SpotKey = { ...node.spot, activeCount };
+      const key = nodeKey(aliasSpot, node.handKey);
+      if (dataset.nodes.has(key)) continue;
+      dataset.nodes.set(key, { ...node, spot: aliasSpot });
+    }
+  }
+  dataset.manifest.nodeCount = dataset.nodes.size;
   return dataset;
 }
 

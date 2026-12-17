@@ -1,0 +1,37 @@
+{
+  "contentHash": "ab4008b2e87aa83e04715cbbdf39d865c7393cd34af66ba2166735892bdd3205",
+  "coverageSummary": "All visited decision nodes of one SRP flop, Ah Kd 2c, iteration 640. Frequencies without EV.",
+  "datasetId": "hu-cash-srp-ahkd2c-b50",
+  "datasetVersion": "iter640-fixture",
+  "exploitability": "0.003996181029438245 chips at iteration 640; not an OD-4 convergence decision",
+  "format": "hu-cash",
+  "id": "prov-plib-v1-ahkd2c-iter640-fixture",
+  "licenseNote": "GTOpen Apache-2.0 local solve. This package is a derived storage prototype and is not redistributed as a product baseline.",
+  "objective": "chip-ev",
+  "params": {
+    "algorithm": "dcfr",
+    "alpha": 1.5,
+    "beta": 0,
+    "blockTargetBytes": 262144,
+    "board": "Ah Kd 2c",
+    "codec": "zlib-1",
+    "exploitabilityChips": 0.003996181029438245,
+    "exploitabilityPctOfPot": 0.03996181029438245,
+    "float": "f32",
+    "gamma": 2,
+    "importScope": "listed-paths",
+    "iteration": 640,
+    "stoppedBy": "iteration-budget",
+    "storageFormat": "plib-v1"
+  },
+  "qualityLabel": "solver-approximation",
+  "solvedAt": "2026-12-17",
+  "source": "gtopen-save:hu-srp-ahkd2c-iter640.gto",
+  "studyAuthorization": {
+    "allowed": false,
+    "note": "Local storage prototype. Not an authorized study baseline and not a solver-gto publication."
+  },
+  "tool": "GTOpen",
+  "toolVersion": "1.48.5+e3f8a3912",
+  "validationStatus": "passed-with-warnings"
+}

@@ -37,6 +37,18 @@ export class Deck {
     return new Deck(cards);
   }
 
+  /** A full deck in caller order. Used by a labeled study hand, not by a normal deal. */
+  static ordered(cards: readonly Card[]): Deck {
+    if (cards.length !== 52) throw new Error("Учебная колода должна содержать 52 карты");
+    const seen = new Set<string>();
+    for (const card of cards) {
+      const key = `${card.rank}${card.suit}`;
+      if (seen.has(key)) throw new Error("Учебная колода содержит повтор карты");
+      seen.add(key);
+    }
+    return new Deck(cards.map((card) => ({ rank: card.rank, suit: card.suit })));
+  }
+
   remainingCount(): number {
     return this.#cards.length;
   }

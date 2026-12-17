@@ -142,7 +142,7 @@ describe("A6–A10", () => {
       nodes: [
         {
           spot,
-          handKey: "AKs",
+          handKey: "AhKh",
           mix: mix(["bet", 1]),
           dataCompleteness: "freqs-without-ev",
         },
@@ -151,7 +151,11 @@ describe("A6–A10", () => {
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     store.publish(built.dataset);
-    expect(store.getBaseline(spot, "AKs").kind).toBe("hit");
+    expect(store.getBaseline(spot, "AhKh", ["postflop-test"], "1").kind).toBe("hit");
+    expect(store.getBaseline(spot, "AKs", ["postflop-test"], "1")).toMatchObject({
+      kind: "miss",
+      reason: "hand-key-missing",
+    });
     expect(store.getBaseline(outside, "AKs")).toMatchObject({
       kind: "miss",
       detail: "line-tag-outside-library",
@@ -172,7 +176,7 @@ describe("A6–A10", () => {
       nodes: [
         {
           spot: { ...spot, objective: "icm-monetary" },
-          handKey: "AKs",
+          handKey: "AhKh",
           mix: mix(["bet", 1]),
           dataCompleteness: "freqs-without-ev",
         },
@@ -363,7 +367,7 @@ describe("A6–A10", () => {
       nodes: [
         {
           spot,
-          handKey: "AKs",
+          handKey: "AhKh",
           mix: mix(["bet", 1]),
           dataCompleteness: "freqs-without-ev",
         },
@@ -375,7 +379,7 @@ describe("A6–A10", () => {
     const adapter = new MemoryStorageAdapter();
     const { record } = await processDecision({
       observation: view,
-      config: { ...CONFIG_6MAX, datasetPrefs: ["postflop-test"] },
+      config: { ...CONFIG_6MAX, datasetPrefs: ["postflop-test"], datasetVersion: "1" },
       store,
       adapter,
       heroAction: { type: "bet", toChips: 6, amountAdded: 6, unit: "chips", allIn: false },

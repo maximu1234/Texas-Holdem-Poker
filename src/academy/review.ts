@@ -21,7 +21,9 @@ export function buildReviewReport(input: {
       honestyRu =
         label === "solver-gto"
           ? "Оценка по подтверждённому солверному эталону с полным provenance."
-          : `Оценка по baseline (${label}); солверный эталон не утверждается.`;
+          : label === "solver-approximation"
+            ? "Оценка по солверному приближению с сохранённым provenance. Это не эталон, покрытие ограничено, сходимость не утверждается."
+            : `Оценка по baseline (${label}); солверный эталон не утверждается.`;
       break;
     }
     case "heuristic-scoring":

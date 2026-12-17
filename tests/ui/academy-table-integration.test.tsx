@@ -38,7 +38,7 @@ describe("стол → Academy persistence", () => {
     await waitFor(async () => {
       expect(await adapter.listDecisions()).toHaveLength(1);
     });
-    expect(screen.queryByTestId("academy-save-note")).toBeNull();
+    expect(screen.getByTestId("academy-save-note").textContent).toMatch(/hu-cash-preflop-shelf1/);
     first.unmount();
 
     render(<TableScreen random={seededRandomSource(29)} />);
@@ -66,7 +66,8 @@ describe("стол → Academy persistence", () => {
     await waitFor(async () => {
       expect(await adapter.listDecisions()).toHaveLength(1);
     });
-    expect(screen.queryByTestId("academy-save-note")).toBeNull();
+    expect(screen.getByTestId("academy-save-note").textContent).toMatch(/hu-cash-preflop-shelf1/);
+    expect(document.querySelector("[data-trainer-recommendation]")).toBeNull();
     first.unmount();
 
     render(<BotTableScreen />);

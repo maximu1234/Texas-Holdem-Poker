@@ -8,6 +8,7 @@ import type { PlayerObservation } from "../observation/types.js";
 import type { StrategyStore } from "./store.js";
 import type {
   BoardIsomorphismPolicy,
+  DatasetManifest,
   PermittedDecisionConfig,
   PostflopLibraryCoverage,
   PostflopLine,
@@ -39,7 +40,11 @@ function betLegal(view: PlayerObservation): boolean {
   return view.legalActions.some((action) => action.type === "bet");
 }
 
-/** Tags a dataset may list. A tag is used only if that dataset's coverage includes it. */
+/**
+ * Tags a dataset may list. A tag is used only if that dataset's coverage includes it.
+ * The Kh8d3c control fixture is not one of these tags. Its pot type is other,
+ * and its paths stay on that dataset. They are not classified as SRP or 3-bet.
+ */
 const LINE_RULES: LineRule[] = [
   {
     tag: "srp-ip-cbet",
@@ -107,9 +112,11 @@ export function libraryFromStore(
     config.datasetPrefs && config.datasetPrefs.length > 0
       ? config.datasetPrefs
       : store.list().map((manifest) => manifest.datasetId);
+  const version = config.datasetVersion;
+  if (!version) return null;
   const matched: PostflopLibraryCoverage[] = [];
   for (const id of ids) {
-    const dataset = store.get(id);
+    const dataset = store.get(id, version);
     if (!dataset?.manifest.postflopCoverage) continue;
     if (dataset.manifest.format !== config.format) continue;
     if (dataset.manifest.objective !== config.objective) continue;
@@ -152,7 +159,10 @@ export function applyPostflopLibrary(
       .map((entry) => entry.action.type)
       .join(","),
   };
-  if (!rule) unknownFlags.push("line-tag-outside-library");
+  // A declared empty tag is a real node identity. It is not an unknown line.
+  if (!rule && !(streetOk && potOk && library.lineTags.includes(""))) {
+    unknownFlags.push("line-tag-outside-library");
+  }
 
   let boardKey: string | undefined;
   if (library.boardPolicy === "suit-isomorphism-v1") {
@@ -189,14 +199,32 @@ export function coverageMap(store: StrategyStore): CoverageMapEntry[] {
     objective: manifest.objective,
     qualityLabel: manifest.provenance.qualityLabel,
     postflop: manifest.postflopCoverage ?? null,
-    libraryComplete: manifest.postflopCoverage != null,
+    libraryComplete: postflopLibraryIsComplete(manifest),
   }));
+}
+
+/** listed-paths and the mere presence of postflopCoverage are not a full library. */
+export function postflopLibraryIsComplete(manifest: DatasetManifest): boolean {
+  if (!manifest.postflopCoverage) return false;
+  const scope = manifest.provenance.params.importScope;
+  if (scope === "listed-paths") return false;
+  if (
+    manifest.limitations.some(
+      (item) =>
+        item === "import-scope:listed-paths" ||
+        item === "not-a-full-tree" ||
+        item.includes("not-a-full-tree"),
+    )
+  ) {
+    return false;
+  }
+  return scope === "all-visited-decision-nodes";
 }
 
 export function postflopPracticeSpots(store: StrategyStore): PostflopPracticeSpot[] {
   const spots: PostflopPracticeSpot[] = [];
   for (const manifest of store.list()) {
-    const dataset = store.get(manifest.datasetId);
+    const dataset = store.get(manifest.datasetId, manifest.datasetVersion);
     if (!dataset?.manifest.postflopCoverage) continue;
     for (const node of dataset.nodes.values()) {
       if (node.spot.street === "preflop") continue;

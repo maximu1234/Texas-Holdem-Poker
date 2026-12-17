@@ -26,15 +26,15 @@ The learning cycle has been shown for HU preflop, for the flop root of this tree
 ## Limits that stay in force
 
 - One postflop flop and one tree.
-- Label is `solver-approximation`. Convergence is not claimed. Exploitability stored from the tool is not an OD-4 threshold.
+- Label is `solver-approximation`. Convergence is not claimed. The owner exploitability bar is 0.1 bb/100. This package is not confirmed against it.
 - Nodes have frequencies and no EV.
 - A grade is membership only: `mixed-ok` when the action is in the published row, otherwise `ungraded`.
 - No numeric EV loss.
 - Nothing in this prototype is `solver-gto`.
 - The sealed provenance file is not edited.
 - OD-3 is the localhost helper. OD-9 pins history, including a backup merge. OD-10 is exact chip equality. MB-02 is membership.
-- OD-4 thresholds stay unset. The package has no EV.
-- OD-5's opportunity count stays unset. OD-12 is the local JSON action list, not a site history.
+- OD-4 numbers are decided in `OD4_OWNER_THRESHOLDS`. The package has no EV, so grades stay membership-only.
+- OD-5's owner minimum is 50. Cluster counting is not implemented. OD-12 is the local JSON action list, not a site history.
 - S5 is not started. The wide manifest is not part of this acceptance.
 
 ## C3 — technical soundness of the narrow path

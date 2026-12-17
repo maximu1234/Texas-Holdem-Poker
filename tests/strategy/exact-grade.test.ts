@@ -78,6 +78,17 @@ describe("exact size and comparable EV", () => {
       sizeMapStatus: "mapped",
     });
     expect(other.frequencySelected).toBe(0.55);
+    const rare = node();
+    rare.mix.actions[1] = { ...rare.mix.actions[1]!, frequency: 0.02 };
+    const quietSize = gradeAgainstBaseline({
+      heroAction: bet(5),
+      node: rare,
+      provenance,
+      sizeMapStatus: "mapped",
+    });
+    expect(quietSize.grade).toBe("mixed-ok");
+    expect(quietSize.frequencySelected).toBe(0.02);
+    expect(quietSize.grade).not.toBe("inaccurate");
   });
 
   it("does not treat a zero-frequency size as mixed because another size is present", () => {

@@ -275,8 +275,8 @@ export interface GradingResult {
 }
 
 /**
- * Shape for OD-4 — values intentionally null until owner decides.
- * Never invent product-law thresholds here.
+ * Shape for OD-4. The active grade keeps these fields null until a package
+ * contains comparable EV. The decided numbers live in `OD4_OWNER_THRESHOLDS`.
  */
 export interface GradingPolicyShape {
   policyId: string;
@@ -289,6 +289,20 @@ export interface GradingPolicyShape {
   nearestSizeFallback: boolean; // OD-10 default off
 }
 
+/**
+ * Owner decision OD-4, in big blinds. The grader does not read this object.
+ * `iter640` and the preflop shelf have no EV, and a chip loss must not be
+ * compared with a bb threshold. Frequency is visibility only, not a grade.
+ */
+export const OD4_OWNER_THRESHOLDS = {
+  epsilonNumBb: 0.01,
+  deltaIndiffBb: 0.05,
+  epsilonFreq: 0.05,
+  blunderEvLossBb: 0.25,
+  exploitabilityMaxBbPer100: 0.1,
+} as const;
+
+/** Active grade. Classification stays off while the EV export is absent. */
 export const UNRESOLVED_GRADING_POLICY: GradingPolicyShape = {
   policyId: "od4-unresolved",
   policyVersion: "0",

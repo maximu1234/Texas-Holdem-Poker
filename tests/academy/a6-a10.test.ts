@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateDecisions, attemptRegrade, detectLeaks } from "../../src/academy/analytics.js";
+import { aggregateDecisions, attemptRegrade, detectLeaks, OD5_OWNER_MIN_OPPORTUNITIES } from "../../src/academy/analytics.js";
 import { buildNextStudyPlan } from "../../src/academy/next-study.js";
 import { processDecision } from "../../src/academy/learning-loop.js";
 import { blindLevelAt, bountyValue, eliminatedSeatIds, separateEconomicDisplays } from "../../src/academy/mtt.js";
@@ -246,7 +246,8 @@ describe("A6–A10", () => {
       "heuristic-scoring",
       "solver-frequency",
     ]);
-    expect(detectLeaks().leaks).toEqual([]);
+    expect(OD5_OWNER_MIN_OPPORTUNITIES).toBe(50);
+    expect(detectLeaks()).toEqual({ leaks: [], blockedReason: "od-5-unresolved" });
     expect(attemptRegrade()).toEqual({ applied: false, reason: "historical-grade-pinned" });
     const shown = separateEconomicDisplays({ chipEv: 1.5, icmMonetaryEv: 4 });
     expect(shown.combined).toBeNull();

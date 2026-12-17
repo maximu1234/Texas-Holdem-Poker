@@ -455,7 +455,7 @@ interface GradingResult {
 
 Frequencies alone never invent `evLoss`. Chip EV and ICM monetary EV never share one `evLoss` field without `evUnit` + objective checks.
 
-Policy parameters `ε_num`, `δ_indiff`, `ε_freq`, blunder thresholds: **OD-4** — do not invent numbers in docs.
+OD-4 numbers are decided and recorded once in `OD4_OWNER_THRESHOLDS`: `ε_num` 0.01 bb, `δ_indiff` 0.05 bb, visibility 5%, blunder 0.25 bb, exploitability bar 0.1 bb/100. The active grader does not read them. `iter640` and the preflop shelf have no EV, and a chip loss is not compared with a bb threshold. The 5% floor does not assign `inaccurate`.
 
 ### 5.6 DecisionRecord
 
@@ -609,7 +609,7 @@ interface ExploitEvidence {
 }
 ```
 
-Auto-recommend disabled when `reliabilityBand === "insufficient"` or below OD-5 gates.
+The owner minimum for a confirmed leak is 50 suitable observations. `detectLeaks` does not count them, so it creates no cluster and auto-recommend stays off. A later street stays out of an earlier decision.
 
 ---
 
@@ -700,9 +700,9 @@ Before numeric EV loss:
 
 Else `evLossAvailable: false` with reason — not a fake 0.
 
-Indifference (`δ_indiff`) and numerical tolerance (`ε_num`) live in versioned grading policy (OD-4). Those numbers are unset. Frequency membership follows MB-02: frequency greater than zero at the exact chip size. `ε_freq` is unset, so it does not create an `inaccurate` grade.
+Indifference (`δ_indiff` 0.05 bb) and numerical tolerance (`ε_num` 0.01 bb) are the owner values in `OD4_OWNER_THRESHOLDS`. The blunder line is 0.25 bb. The exploitability bar for a confirmed solver source is 0.1 bb/100. Frequency membership follows MB-02: frequency greater than zero at the exact chip size. The 5% visibility floor does not create an `inaccurate` grade and does not delete a rare action.
 
-When `evByAction` has a finite value for every compared action and `evUnit` is set, EV loss is `max(EV) − EV(chosen)`. The grade stays `mixed-ok` or `ungraded` while OD-4 thresholds are null. A missing or partial table sets `evLossAvailable` false and does not store zero. The sealed `iter640` blocks store hand-major weights and an absent bitset. They do not store EV. The heads-up preflop shelf is the same. Reading EV out of the existing `.gto` would be a new package version and was not run. The sealed files stay unchanged.
+When `evByAction` has a finite value for every compared action and `evUnit` is set, EV loss is `max(EV) − EV(chosen)`. The active policy keeps its threshold fields null, so the grade stays `mixed-ok` or `ungraded` and the reason stays `policy-thresholds-unresolved`. A missing or partial table sets `evLossAvailable` false and does not store zero. The sealed `iter640` blocks store hand-major weights and an absent bitset. They do not store EV. The heads-up preflop shelf is the same. Reading EV out of the existing `.gto` would be a new package version and was not run. The sealed files stay unchanged. A source with unknown or higher exploitability is not labeled `solver-gto`.
 
 Heuristic scoring never fills solver EV loss fields.
 
@@ -747,7 +747,7 @@ Economic quantities: Chip EV; ICM monetary EV (ex-bounty); Bounty value; Total m
 | localStorage | Early thin progress / settings (A2) | Quota small; synchronous; not for large trees; not secure for secrets |
 | IndexedDB | Player Model, decision log, manifests, small charts | Browser quota; eviction policies vary; durability not absolute across browsers/profiles |
 | OpFS | Larger caches when available | Not everywhere; permission/origin scoped; verify before depending |
-| User-selected directory (FS Access API) / Desktop Bridge later | Large libraries | Requires user gesture; not available in all contexts; optional |
+| User-selected directory (FS Access API) | Not the OD-3 store and not an OD-7 shell | OD-7 keeps the browser. A desktop shell is not built |
 
 Architecture uses a **Storage Adapter** interface so backends can change. The published multi-GB library does not use IndexedDB. OD-3 for that library is the localhost helper below. Learning records stay in the adapter. A merge of a backup applies the same historical pin as an ordinary save: an identical decision, snapshot, or earlier archive frame is left as stored, and a different body is refused before the adapter writes.
 
@@ -766,7 +766,7 @@ Hand archive (A4b) is separate from the decision log (A4): log stores DecisionRe
 ### 10.3 API keys and secrets
 
 - Ordinary browser storage (localStorage/IndexedDB) is **not** a secure secret vault.
-- Preferred patterns: (1) **manual entry each session**; (2) OS keychain / Desktop Bridge secret store if OD-7 provides a desktop shell; (3) ephemeral memory only.
+- OD-7 keeps the browser and the localhost helper. There is no desktop shell. Preferred patterns: (1) **manual entry each session**; (2) ephemeral memory only.
 - Never commit keys; never include keys in backup JSON, decision exports, logs, or analytics payloads.
 - If a key must be remembered in-browser, label the UX as **convenience storage with theft risk on shared machines**, not “secure storage”.
 
@@ -800,7 +800,7 @@ Never average baseline and exploit into one unlabeled bar.
 ```text
 DecisionRecord append-only (versioned gradingRevision)
   → aggregators partitioned by grading.method / provenance lane
-  → LeakCluster detector (min opportunities — OD-5)
+  → LeakCluster detector (owner minimum 50; counter not implemented)
   → Player Model axis updates (snapshot-bound evidence only)
   → Curriculum / SRS feedback
 ```
@@ -865,7 +865,7 @@ Stats available from in-app logs vs requiring external HH import must be labeled
 | Solvers | Import from zero-cost local tools, not reimplement CFR and not buy a license | Incomplete coverage OK; code license is not a dataset license |
 | MTT | Separate objective + engine session | Longer roadmap; prevents cash contamination |
 | Bots | Keep archetypes | Not realistic GTO opponents unless later replaced |
-| LLM coach | Optional explanatory layer only, deferred | Avoid invented frequencies |
+| LLM coach | Owner decision OD-8: not built. No model, API, key, or hidden fallback | Explanations stay on stored nodes and templates |
 | Microservices | Rejected | Unnecessary for one user |
 | Single rating | Rejected | Multi-axis Player Model instead |
 | Secure browser secrets | Rejected as a claim | Manual/desktop secret patterns instead |

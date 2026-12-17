@@ -6,7 +6,7 @@ import {
   resolveQualityLabel,
 } from "../../src/strategy/provenance.js";
 import { OWNER_LICENSE_CHECKLIST } from "../../src/strategy/import.js";
-import { UNRESOLVED_GRADING_POLICY } from "../../src/strategy/types.js";
+import { OD4_OWNER_THRESHOLDS, UNRESOLVED_GRADING_POLICY } from "../../src/strategy/types.js";
 
 describe("A0 provenance / governance", () => {
   it("study authorization alone cannot set solver-gto", () => {
@@ -34,9 +34,17 @@ describe("A0 provenance / governance", () => {
     expect(() => assertNoGtoClaimUnlessSolverGto("this is GTO", "solver-gto")).not.toThrow();
   });
 
-  it("OD-4 grading policy shape keeps thresholds unresolved", () => {
+  it("records OD-4 thresholds without applying them to the active grade", () => {
+    expect(OD4_OWNER_THRESHOLDS).toEqual({
+      epsilonNumBb: 0.01,
+      deltaIndiffBb: 0.05,
+      epsilonFreq: 0.05,
+      blunderEvLossBb: 0.25,
+      exploitabilityMaxBbPer100: 0.1,
+    });
     expect(UNRESOLVED_GRADING_POLICY.epsilonFreq).toBeNull();
     expect(UNRESOLVED_GRADING_POLICY.epsilonNum).toBeNull();
+    expect(UNRESOLVED_GRADING_POLICY.deltaIndiff).toBeNull();
     expect(UNRESOLVED_GRADING_POLICY.blunderEvLoss).toBeNull();
   });
 

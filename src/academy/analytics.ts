@@ -1,13 +1,20 @@
 /**
  * Analytics v1. Lanes stay split by grading method.
- * OD-5's opportunity count is unset, so leaks are not created.
+ * The owner minimum for a leak is 50. This module does not count those
+ * observations, so it does not create a cluster or a study recommendation.
  * Historical grades stay pinned: silent regrade does not run.
  * ICM monetary EV loss is a separate series from chip EV loss.
  */
 import type { LeakCluster } from "../persist/types.js";
 import type { DecisionRecord } from "../strategy/types.js";
 
-/** Owner Decision OD-5 is unresolved. Do not substitute a sample size. */
+/** Owner decision OD-5. A confirmed leak needs this many suitable observations. */
+export const OD5_OWNER_MIN_OPPORTUNITIES = 50;
+
+/**
+ * Runtime gate. Cluster detection does not count opportunities yet, so this
+ * stays null and `detectLeaks` does not emit a cluster from the owner number.
+ */
 export const OD5_MIN_OPPORTUNITIES: null = null;
 
 /** Silent regrade stays off. A new look at the same decision does not replace the stored grade. */

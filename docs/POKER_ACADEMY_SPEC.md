@@ -613,7 +613,7 @@ Import the local JSON action list described in §19 → replay it in the engine 
 
 ## 19. Owner Decisions
 
-The questions below stay unanswered until an owner decision is recorded. Decisions recorded after the table are closed. Unset numbers are not invented.
+The questions below stay unanswered until an owner decision is recorded. A recorded decision can still name an open data dependency or an unimplemented mechanism. Unset numbers are not invented.
 
 | ID | Decision |
 | --- | --- |
@@ -632,11 +632,23 @@ The questions below stay unanswered until an owner decision is recorded. Decisio
 
 The published library is stored by the localhost read-only helper. That is the OD-3 decision for this library. IndexedDB, OpFS, and a user-selected directory are not the store. Package metadata is hashed at open. A symlink is not followed. A stopped process does not change a saved grade, and starting the process again reads the same package.
 
-OD-4 thresholds stay unset. Numeric EV loss is stored only when the node has a finite EV for every compared action in one unit. The sealed package and the heads-up preflop shelf are frequencies without EV, so they do not gain an EV loss or an `optimal` / `inaccurate` / `blunder` grade. MB-02 is membership: frequency greater than zero at the exact chip size.
+OD-1 is decided: the approved local solver for this stage is GTOpen 1.48.5, and the approved export is the JSON format already used by the pilot pipeline. The other research-list tools are not on the shortlist. A new integration or a new import format needs a separate owner decision. S5 may reuse this pipeline. It does not add a solver.
 
-OD-9 pins the stored decision, its snapshot, and earlier archive frames. A backup merge uses the same pin: an identical body is skipped, and a different body is refused before any write. OD-10 is exact chip equality; a nearby size stays unmapped. OD-5's opportunity count stays unset, so leak clusters are not created. A decision frame does not include a later street.
+OD-2 is decided: the educational 6-max chart stays in force. Further educational charts are not created. A later chart needs a concrete teaching need and checked source data. Growing the solver library is not that need.
 
-OD-12 is a local JSON action list for `hu-cash` and `6max-cash`: id, blinds, stacks, button, hero seat, two hole cards per seat, a board of 0, 3, 4, or 5 cards, and an ordered action list with street, seat, type, and integer `toChips` for a bet or raise. The list is replayed by the game engine. Hero decisions are graded from the frame of that action. An unfinished list, an illegal action, a repeated card, or another format stores nothing. A poker-site hand-history file is not a supported format.
+OD-4 is decided and still has an open data dependency. The numbers, in one place at `OD4_OWNER_THRESHOLDS`, are `ε_num` 0.01 bb, indifference 0.05 bb, a 5% visibility floor, a blunder line of 0.25 bb, and an exploitability bar of 0.1 bb/100. Indifference means a loss of at most 0.05 bb is practically equal for a teaching grade. A loss above that and below 0.25 bb may be inaccurate. A loss of 0.25 bb or more may be a blunder. The 0.01 bb tolerance guards rounding and does not replace indifference. The 5% floor does not delete a rare solver action and does not by itself set the grade. A source is not confirmed solver-accurate when exploitability is missing or above 0.1 bb/100. Numeric EV loss is stored only when the node has a finite EV for every compared action in one unit. Missing EV is not zero. The sealed package and the heads-up preflop shelf are frequencies without EV, so the active policy stays `od4-unresolved` and they do not gain an `optimal`, `inaccurate`, or `blunder` grade. MB-02 stays membership: frequency greater than zero at the exact chip size. Classification waits for a later package that actually contains EV. This decision does not start that export.
+
+OD-5 is decided and the cluster mechanism is not built. The minimum is 50 suitable observations. Below that count the Academy must not confirm a leak or assign a study item from it. The number is a policy, not a proof of statistical significance. Decision frames already exclude a later street. `detectLeaks` does not count observations and still returns no clusters. The counter, when it is built, belongs to a later analytics pass. It is not part of S5.
+
+OD-6 is decided: postflop library expansion, then 9-max cash, then MTT. MTT stays in the architecture and the roadmap and is not started in the current stage.
+
+OD-7 is decided: the browser interface and the localhost helper stay. No desktop shell and no second UI client.
+
+OD-8 is decided: no language model. Explanations stay on stored nodes, checked data, and the existing templates. No model dependency, API, key, setting, or hidden fallback is added.
+
+OD-9 pins the stored decision, its snapshot, and earlier archive frames. A backup merge uses the same pin: an identical body is skipped, and a different body is refused before any write. OD-10 is exact chip equality; a nearby size stays unmapped. OD-11 is decided: the current mastery and repetition policy stays. No new mastery numbers and no new repetition intervals are introduced.
+
+OD-12 is unchanged. It is a local JSON action list for `hu-cash` and `6max-cash`: id, blinds, stacks, button, hero seat, two hole cards per seat, a board of 0, 3, 4, or 5 cards, and an ordered action list with street, seat, type, and integer `toChips` for a bet or raise. The list is replayed by the game engine. Hero decisions are graded from the frame of that action. An unfinished list, an illegal action, a repeated card, or another format stores nothing. A poker-site hand-history file is not a supported format.
 
 The owner accepted C4 in the narrow scope: one studied line through all four streets on `iter640`, historical records kept, no substitution of a missing strategy, and `mixed-ok` as membership rather than optimality. C3 is technically complete for that prototype. The sealed package keeps `studyAuthorization.allowed` false. The learning cycle applies the educational grant to a copied provenance. The quality label stays `solver-approximation`.
 
@@ -650,4 +662,4 @@ The pilot host reports decision nodes, present hands, and absent hand slots as t
 - Existing `TRAINER_SPEC.md` remains the binding MVP Trainer contract until an approved migration note says otherwise.
 - Implementation must not start from this draft until the owner approves.
 - This corrective revision preserves the original draft’s mission and module set while repairing R5, situation identity, grading, provenance, storage honesty, learning contracts, analytics, transfer claims, and phase logic.
-- Solver research is constrained to zero-cost local tools. OD-1 stays open inside that set. A free program is not permission to copy its source, and a code license is not a license for datasets shipped with it.
+- Solver research stays inside zero-cost local tools. OD-1 names GTOpen 1.48.5 and the pilot JSON export. A free program is not permission to copy its source, and a code license is not a license for datasets shipped with it.

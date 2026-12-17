@@ -143,7 +143,8 @@ export function resolveSizeMapStatus(
 
 /**
  * Grade hero action against a baseline node.
- * Without OD-4 thresholds, frequency membership can yield mixed-ok/ungraded only.
+ * Membership is frequency greater than zero. `OD4_OWNER_THRESHOLDS` is not applied:
+ * the current packages have no EV, and the 5% frequency is not itself a grade.
  */
 export function gradeAgainstBaseline(input: {
   heroAction: HeroActionTaken;

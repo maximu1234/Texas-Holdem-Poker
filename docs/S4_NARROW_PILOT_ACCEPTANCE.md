@@ -35,7 +35,7 @@ The learning cycle has been shown for HU preflop, for the flop root of this tree
 - OD-3 is the localhost helper. OD-9 pins history, including a backup merge. OD-10 is exact chip equality. MB-02 is membership.
 - OD-4 numbers are decided in `OD4_OWNER_THRESHOLDS`. The package has no EV, so grades stay membership-only.
 - OD-5's owner minimum is 50. Cluster counting is not implemented. OD-12 is the local JSON action list, not a site history.
-- S5 is not started. The wide manifest is not part of this acceptance.
+- S5 is outside this acceptance. The wide manifest is not part of this acceptance.
 
 ## C3 — technical soundness of the narrow path
 

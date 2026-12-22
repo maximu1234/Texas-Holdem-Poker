@@ -67,7 +67,9 @@ describe("library host", () => {
   it("opens the copied package and names its version", async () => {
     const status = await readLibraryHost(full.url);
     expect(status?.ok).toBe(true);
-    const pilot = status?.packages.find((item) => item.datasetVersion === PILOT_DATASET_VERSION);
+    const pilot = status?.packages.find(
+      (item) => item.datasetId === PILOT_DATASET_ID && item.datasetVersion === PILOT_DATASET_VERSION,
+    );
     expect(pilot).toMatchObject({
       datasetId: PILOT_DATASET_ID,
       datasetVersion: PILOT_DATASET_VERSION,
@@ -79,6 +81,19 @@ describe("library host", () => {
     expect(pilot?.presentHands).toBe(317_817_398);
     expect(pilot?.absentHandSlots).toBe(76_683_562);
     expect(pilot).not.toHaveProperty("nodeCount");
+    const sibling = status?.packages.find(
+      (item) => item.datasetId === "hu-cash-srp-9s8s6h-b50" && item.datasetVersion === "iter640",
+    );
+    expect(sibling).toMatchObject({
+      datasetId: "hu-cash-srp-9s8s6h-b50",
+      datasetVersion: "iter640",
+      qualityLabel: "solver-approximation",
+      validationStatus: "passed-with-warnings",
+      available: true,
+    });
+    expect(sibling?.decisionNodes).toBe(335_460);
+    expect(sibling?.presentHands).toBe(305_806_712);
+    expect(sibling?.absentHandSlots).toBe(88_694_248);
   });
 
   it("returns the root hand through HTTP with the same node the reader builds", async () => {
